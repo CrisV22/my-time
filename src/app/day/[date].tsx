@@ -6,6 +6,7 @@ import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Componentes
+import { CreateTaskModal } from "@/components/CreateTaskModal/CreateTaskModal";
 import { DayEndTimeCard } from "@/components/DayEndTimeCard/DayEndTimeCard";
 import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { EndTimePickerModal } from "@/components/EndTimePickerModal/EndTimePickerModal";
@@ -26,32 +27,27 @@ export default function DayScreen() {
   const formattedTitle = formatDateTitle(date || "");
 
   // Estados do Horário de Encerramento (Configuração Manual do Dia)
-  const [manualEndTime, setManualEndTime] = useState("22:00");
-  const [isModalVisible, setIsModalVisible] = useState(false);
+  const [manualEndTime, setManualEndTime] = useState("--:--");
+  const [isEndTimePickerModalVisible, setisEndTimePickerModalVisible] =
+    useState(false);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
 
   // Estado das Tarefas do Dia
   const [tasks, setTasks] = useState<Task[]>([]);
   const [firstTaskTime, setFirstTaskTime] = useState<string | null>(null);
 
   // Handlers do Modal de Encerramento
-  const handleEditEndTime = () => setIsModalVisible(true);
+  const handleEditEndTime = () => setisEndTimePickerModalVisible(true);
   const handleSaveEndTime = (newTime: string) => setManualEndTime(newTime);
 
-  // Lógica Dinâmica de Horários
-  const startTime = firstTaskTime ?? "08:00";
-
-  const totalEstimatedMinutes = useMemo(() => {
-    return tasks.reduce((acc, task) => acc + task.estimatedMinutes, 0);
-  }, [tasks]);
-
-  const calculatedEndTime = useMemo(() => {
-    if (tasks.length === 0) return manualEndTime;
-    return calculateEndTime(startTime, totalEstimatedMinutes);
-  }, [startTime, totalEstimatedMinutes, tasks.length, manualEndTime]);
-
-  // Handlers de Tarefas (Mocks)
-  const handleCreateMockTask = () => {
-    if (tasks.length === 0) {
+  // Handlers do Modal de Criação de Tarefas
+  const handleAddTask = (
+    title: string,
+    estimatedMinutes: number,
+    notes?: string,
+  ) => {
+    // Se for a primeira tarefa do dia, define a hora de início com base no horário atual
+    if (tasks.length === 0 && !firstTaskTime) {
       const now = new Date();
       const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       setFirstTaskTime(currentHHMM);
@@ -59,18 +55,16 @@ export default function DayScreen() {
 
     const newTask: Task = {
       id: Date.now().toString(),
-      title:
-        tasks.length === 0
-          ? "Configuração Android Studio"
-          : `Nova Tarefa #${tasks.length + 1}`,
-      executedMinutes: tasks.length === 0 ? 67 : 30, // 1h 7min
-      estimatedMinutes: tasks.length === 0 ? 60 : 45, // 1h / 45min
+      title,
+      executedMinutes: 0, // Começa em zero
+      estimatedMinutes,
       isRunning: false,
     };
 
     setTasks((prev) => [...prev, newTask]);
   };
 
+  // Handlers Ações Tarefas (Tempo/Editar/Transferir/Deletar/Arrastar)
   const handleTogglePlay = (id: string) => {
     setTasks((prev) =>
       prev.map((task) =>
@@ -82,6 +76,18 @@ export default function DayScreen() {
   const handleDeleteTask = (id: string) => {
     setTasks((prev) => prev.filter((task) => task.id !== id));
   };
+
+  // Lógica Dinâmica de Horários
+  const startTime = firstTaskTime ?? "--:--";
+
+  const totalEstimatedMinutes = useMemo(() => {
+    return tasks.reduce((acc, task) => acc + task.estimatedMinutes, 0);
+  }, [tasks]);
+
+  const calculatedEndTime = useMemo(() => {
+    if (tasks.length === 0) return manualEndTime;
+    return calculateEndTime(startTime, totalEstimatedMinutes);
+  }, [startTime, totalEstimatedMinutes, tasks.length, manualEndTime]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -103,9 +109,9 @@ export default function DayScreen() {
 
         {/* Modal de Ajuste de Horário */}
         <EndTimePickerModal
-          visible={isModalVisible}
+          visible={isEndTimePickerModalVisible}
           currentEndTime={manualEndTime}
-          onClose={() => setIsModalVisible(false)}
+          onClose={() => setisEndTimePickerModalVisible(false)}
           onSave={handleSaveEndTime}
         />
 
@@ -154,11 +160,17 @@ export default function DayScreen() {
       {/* Botão Flutuante para Adicionar Tarefa (+ FAB) */}
       <TouchableOpacity
         style={styles.fab}
-        onPress={handleCreateMockTask}
+        onPress={() => setIsCreateTaskModalOpen(true)}
         activeOpacity={0.8}
       >
         <Ionicons name="add" size={28} color={COLORS.white} />
       </TouchableOpacity>
+
+      <CreateTaskModal
+        visible={isCreateTaskModalOpen}
+        onClose={() => setIsCreateTaskModalOpen(false)}
+        onSave={handleAddTask}
+      />
     </SafeAreaView>
   );
 }
