@@ -34,9 +34,9 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Cabeçalho */}
-        <Text style={styles.mainTitle}>Meu Dia</Text>
+        <Text style={styles.mainTitle}>Chronos</Text>
         <Text style={styles.subtitle}>
-          Planeje com calma, respeite seus limites e durma no horário.
+          Planeje com calma, e faça mais do que te faz feliz.
         </Text>
 
         {/* Card do Dia Atual */}

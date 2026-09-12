@@ -3,8 +3,8 @@ import { COLORS } from "@/constants/colors";
 import { StyleSheet } from "react-native";
 
 export const calendarTheme = {
-  backgroundColor: COLORS.white,
-  calendarBackground: COLORS.white,
+  backgroundColor: COLORS.cardBg,
+  calendarBackground: COLORS.cardBg,
   textSectionTitleColor: COLORS.labelMuted,
   monthTextColor: COLORS.textDark,
   textMonthFontWeight: "bold" as const,
@@ -57,7 +57,7 @@ export const styles = StyleSheet.create({
     marginBottom: 20,
   },
   todayCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.cardBg,
     borderRadius: 16,
     padding: 16,
     flexDirection: "row",
@@ -109,7 +109,7 @@ export const styles = StyleSheet.create({
     marginBottom: 12,
   },
   calendarCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.cardBg,
     borderRadius: 16,
     padding: 8,
     // Sombra para o Card do Calendário
