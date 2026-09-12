@@ -1,98 +1,99 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+// src/app/index.tsx
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Calendar } from "react-native-calendars";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+import { IconCalendar } from "@/components/IconCalendar";
+import { COLORS } from "@/constants/colors";
+import { getFormattedTodayText, getTodayString } from "@/utils/dateUtils";
+import {
+  calendarTheme,
+  getMarkedDatesConfig,
+  styles,
+} from "../styles/index.styles";
 
 export default function HomeScreen() {
+  const router = useRouter();
+
+  const todayDateStr = getTodayString();
+  const todayFormattedText = getFormattedTodayText();
+
+  const [selectedDate, setSelectedDate] = useState(todayDateStr);
+
+  const handleNavigateToDay = (dateStr: string) => {
+    router.push(`/day/${dateStr}`);
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <SafeAreaView style={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Cabeçalho */}
+        <Text style={styles.mainTitle}>Meu Dia</Text>
+        <Text style={styles.subtitle}>
+          Planeje com calma, respeite seus limites e durma no horário.
+        </Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        {/* Card do Dia Atual */}
+        <View style={styles.todayCard}>
+          <View style={styles.todayLeftContent}>
+            <Text style={styles.todayLabel}>Hoje</Text>
+            <Text style={styles.todayDateText}>{todayFormattedText}</Text>
+          </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+          <TouchableOpacity
+            style={styles.planButton}
+            activeOpacity={0.8}
+            onPress={() => handleNavigateToDay(todayDateStr)}
+          >
+            <IconCalendar
+              name="calendar-outline"
+              color={COLORS.white}
+              style={styles.planIcon}
+            />
+            <Text style={styles.planButtonText}>Planejar</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Título da Seção do Calendário */}
+        <Text style={styles.sectionTitle}>Escolha um dia</Text>
+
+        {/* Card do Calendário */}
+        <View style={styles.calendarCard}>
+          <Calendar
+            current={todayDateStr}
+            onDayPress={(day) => {
+              setSelectedDate(day.dateString);
+              handleNavigateToDay(day.dateString);
+            }}
+            enableSwipeMonths={true}
+            renderArrow={(direction) => (
+              <View style={styles.arrowContainer}>
+                <Ionicons
+                  name={
+                    direction === "left" ? "chevron-back" : "chevron-forward"
+                  }
+                  size={18}
+                  color={COLORS.blue}
+                />
+              </View>
+            )}
+            markedDates={getMarkedDatesConfig(selectedDate)}
+            theme={calendarTheme}
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+        </View>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+        {/* Rodapé Informativo */}
+        <Text style={styles.footerText}>
+          Toque em um dia para definir objetivos, tarefas e o horário de
+          encerar.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
-  },
-});
