@@ -5,12 +5,12 @@ import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Componentes
-import { CreateTaskModal } from "@/components/CreateTaskModal/CreateTaskModal";
 import { DayEndTimeCard } from "@/components/DayEndTimeCard/DayEndTimeCard";
 import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { EndTimePickerModal } from "@/components/EndTimePickerModal/EndTimePickerModal";
 import { Header } from "@/components/Header/Header";
 import { TaskCard } from "@/components/TaskCard/TaskCard";
+import { TaskModal } from "@/components/TaskModal/TaskModal";
 import { TimePrecisionCard } from "@/components/TimePrecisionCard/TimePrecisionCard";
 
 // Utilitários e Constantes
@@ -32,14 +32,19 @@ export default function DayScreen() {
     manualEndTime,
     calculatedEndTime,
     isEndTimePickerModalVisible,
-    isCreateTaskModalOpen,
+    isTaskModalOpen,
+    editingTask,
     handleEditEndTime,
     handleSaveEndTime,
     handleCloseEndTimeModal,
-    handleOpenCreateTaskModal,
-    handleCloseCreateTaskModal,
+    handleOpenTaskModal,
+    handleOpenEditTaskModal,
+    handleCloseTaskModal,
     handleAddTask,
+    handleUpdateTask,
     handleTogglePlay,
+    handlerExecutedMinutes,
+    handleTransferTask,
     handleDeleteTask,
   } = useDayTasks();
 
@@ -93,6 +98,7 @@ export default function DayScreen() {
               key={task.id}
               task={task}
               onTogglePlay={handleTogglePlay}
+              onEdit={handleOpenEditTaskModal}
               onDelete={handleDeleteTask}
             />
           ))
@@ -102,16 +108,19 @@ export default function DayScreen() {
       {/* Botão Flutuante para Adicionar Tarefa (+ FAB) */}
       <TouchableOpacity
         style={styles.fab}
-        onPress={handleOpenCreateTaskModal}
+        onPress={handleOpenTaskModal}
         activeOpacity={0.8}
       >
         <Ionicons name="add" size={28} color={COLORS.white} />
       </TouchableOpacity>
 
-      <CreateTaskModal
-        visible={isCreateTaskModalOpen}
-        onClose={handleCloseCreateTaskModal}
-        onSave={handleAddTask}
+      <TaskModal
+        visible={isTaskModalOpen}
+        onClose={handleCloseTaskModal}
+        onSave={editingTask ? handleUpdateTask : handleAddTask}
+        initialTitle={editingTask?.title}
+        initialMinutes={editingTask?.estimatedMinutes}
+        initialNotes={editingTask?.notes}
       />
     </SafeAreaView>
   );

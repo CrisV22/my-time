@@ -1,4 +1,4 @@
-// src/components/CreateTaskModal/CreateTaskModal.tsx
+// src/components/TaskModal/TaskModal.tsx
 import { COLORS } from "@/constants/colors";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
@@ -10,32 +10,38 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
-import { styles } from "./CreateTaskModal.styles";
+import { styles } from "./TaskModal.styles";
 
-interface CreateTaskModalProps {
+interface TaskModalProps {
   visible: boolean;
   onClose: () => void;
   onSave: (title: string, estimatedMinutes: number, notes?: string) => void;
+  initialTitle?: string;
+  initialMinutes?: number;
+  initialNotes?: string;
 }
 
 const PRESET_MINUTES = [15, 30, 45, 60];
 
-export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
+export const TaskModal: React.FC<TaskModalProps> = ({
   visible,
   onClose,
   onSave,
+  initialTitle = "",
+  initialMinutes = 30,
+  initialNotes = "",
 }) => {
-  const [title, setTitle] = useState("");
-  const [minutes, setMinutes] = useState(30);
-  const [notes, setNotes] = useState("");
+  const [title, setTitle] = useState(initialTitle);
+  const [minutes, setMinutes] = useState(initialMinutes);
+  const [notes, setNotes] = useState(initialNotes);
 
   useEffect(() => {
     if (visible) {
-      setTitle("");
-      setMinutes(30);
-      setNotes("");
+      setTitle(initialTitle);
+      setMinutes(initialMinutes || 30);
+      setNotes(initialNotes || "");
     }
-  }, [visible]);
+  }, [visible, initialTitle, initialMinutes, initialNotes]);
 
   // Funções de incremento / decremento (+ / - 5 min)
   const handleDecrement = () => {
@@ -51,6 +57,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     onSave(title.trim(), minutes, notes.trim());
     onClose();
   };
+
+  const isEditing = Boolean(initialTitle);
 
   return (
     <Modal
@@ -68,7 +76,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
               {/* Cabeçalho */}
               <View style={styles.header}>
-                <Text style={styles.modalTitle}>Nova tarefa</Text>
+                <Text style={styles.modalTitle}>
+                  {isEditing ? "Editar tarefa" : "Nova tarefa"}
+                </Text>
                 <TouchableOpacity style={styles.closeButton} onPress={onClose}>
                   <Ionicons name="close" size={18} color={COLORS.textDark} />
                 </TouchableOpacity>
@@ -156,7 +166,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 activeOpacity={0.8}
                 disabled={!title.trim()}
               >
-                <Text style={styles.saveText}>Adicionar tarefa</Text>
+                <Text style={styles.saveText}>
+                  {isEditing ? "Salvar alterações" : "Adicionar tarefa"}
+                </Text>
               </TouchableOpacity>
             </View>
           </TouchableWithoutFeedback>
