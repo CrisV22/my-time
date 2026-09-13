@@ -10,6 +10,7 @@ export interface Task {
   id: string;
   title: string;
   executedMinutes: number;
+  executedSeconds: number;
   estimatedMinutes: number;
   isRunning?: boolean;
   notes?: string;
@@ -43,18 +44,35 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   const { id, title, executedMinutes, estimatedMinutes, isRunning } = task;
 
   // Cálculos de tempo e progresso
-  const isOverdue = executedMinutes > estimatedMinutes;
-  const overdueMinutes = isOverdue ? executedMinutes - estimatedMinutes : 0;
+  // 1. Converter estimativa e tempo executado para segundos
+  const estimatedSeconds = task.estimatedMinutes * 60;
+  const currentExecutedSeconds =
+    task.executedSeconds ?? task.executedMinutes * 60;
 
-  // Porcentagem para a mini-barra
-  const progressRatio = Math.min(executedMinutes / estimatedMinutes, 1);
-  const executedPercent = progressRatio * 100;
-  const overduePercent = isOverdue
-    ? Math.min(
-        ((executedMinutes - estimatedMinutes) / estimatedMinutes) * 100,
-        25,
-      )
+  // 2. Identificar se houve estouro de tempo
+  const isOverdue = currentExecutedSeconds > estimatedSeconds;
+
+  // 3. Calcular o tempo excedido
+  const overdueSeconds = isOverdue
+    ? currentExecutedSeconds - estimatedSeconds
     : 0;
+  const overdueMinutes = Math.floor(overdueSeconds / 60);
+
+  // 4. Cálculo das larguras proporcionais para a barra
+  let greenBarPercentage = 0;
+  let redBarPercentage = 0;
+
+  if (!isOverdue) {
+    // Enquanto estiver dentro do prazo estimado:
+    greenBarPercentage = (currentExecutedSeconds / estimatedSeconds) * 100;
+    redBarPercentage = 0;
+  } else {
+    // Quando ultrapassar o estimado:
+    // A barra verde preenche a proporção equivalente ao tempo estimado sobre o total executado
+    greenBarPercentage = (estimatedSeconds / currentExecutedSeconds) * 100;
+    // A barra vermelha preenche o restante
+    redBarPercentage = (overdueSeconds / currentExecutedSeconds) * 100;
+  }
 
   return (
     <View style={styles.card}>
@@ -88,35 +106,34 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </View>
 
         {/* Mini Barra de Progresso + Excesso */}
-        <View style={styles.progressContainer}>
-          <View
-            style={[styles.miniBarBackground, { backgroundColor: COLORS.open }]}
-          >
+        <View style={styles.container}>
+          {/* Container da Barra de Progresso */}
+          <View style={styles.progressBarTrack}>
+            {/* Parte Verde (Executado dentro do prazo) */}
             <View
               style={[
-                styles.miniBarSegment,
-                {
-                  width: `${executedPercent}%`,
-                  backgroundColor: COLORS.executed,
-                },
+                styles.progressBarGreen,
+                { width: `${greenBarPercentage}%` },
+                // Arredonda a borda direita apenas se não houver estouro
+                !isOverdue && styles.roundedRight,
               ]}
             />
+
+            {/* Parte Vermelha (Tempo excedido) */}
             {isOverdue && (
               <View
                 style={[
-                  styles.miniBarSegment,
-                  {
-                    width: `${overduePercent}%`,
-                    backgroundColor: COLORS.overdue,
-                  },
+                  styles.progressBarRed,
+                  { width: `${redBarPercentage}%` },
                 ]}
               />
             )}
           </View>
 
+          {/* Indicador de minutos excedidos (+22min) */}
           {isOverdue && (
-            <Text style={[styles.overdueText, { color: COLORS.overdue }]}>
-              +{overdueMinutes}min
+            <Text style={styles.overdueText}>
+              +{overdueMinutes > 0 ? overdueMinutes : 1}min
             </Text>
           )}
         </View>

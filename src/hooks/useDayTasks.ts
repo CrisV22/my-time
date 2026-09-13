@@ -1,17 +1,46 @@
 // src/hooks/useDayTasks.ts
 import { Task } from "@/components/TaskCard/TaskCard";
 import { calculateEndTime } from "@/utils/timeUtils";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export function useDayTasks() {
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [manualEndTime, setManualEndTime] = useState("--:--");
   const [isEndTimePickerModalVisible, setIsEndTimePickerModalVisible] =
     useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
 
-  const [tasks, setTasks] = useState<Task[]>([]);
   const [firstTaskTime, setFirstTaskTime] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // --- LÓGICA DO CRONÔMETRO (PLAY / PAUSE) ---
+  useEffect(() => {
+    // Procura se existe alguma tarefa rodando no momento
+    const activeTask = tasks.find((t) => t.isRunning);
+
+    if (!activeTask) return;
+
+    // Incrementa 1 segundo a cada 1000ms (1s)
+    const interval = setInterval(() => {
+      setTasks((prevTasks) =>
+        prevTasks.map((task) => {
+          if (task.id === activeTask.id) {
+            const currentSeconds = (task.executedSeconds || 0) + 1;
+            return {
+              ...task,
+              executedSeconds: currentSeconds,
+              // Atualiza os minutos executados a cada 60 segundos acumulados
+              executedMinutes: Math.floor(currentSeconds / 60),
+            };
+          }
+          return task;
+        }),
+      );
+    }, 1000);
+
+    // Limpa o intervalo ao pausar, trocar de tarefa ou desmontar o componente
+    return () => clearInterval(interval);
+  }, [tasks]);
 
   // Handlers do Modal de Horário
   const handleEditEndTime = () => setIsEndTimePickerModalVisible(true);
@@ -55,6 +84,7 @@ export function useDayTasks() {
       id: Date.now().toString(),
       title,
       executedMinutes: 0,
+      executedSeconds: 0,
       estimatedMinutes,
       notes,
       isRunning: false,
@@ -82,10 +112,14 @@ export function useDayTasks() {
 
   // Ações de Tarefas
   const handleTogglePlay = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id ? { ...task, isRunning: !task.isRunning } : task,
-      ),
+    setTasks((prevTasks) =>
+      prevTasks.map((task) => {
+        if (task.id === id) {
+          return { ...task, isRunning: !task.isRunning };
+        }
+        // Se der Play em uma tarefa, pausa todas as outras ativas
+        return { ...task, isRunning: false };
+      }),
     );
   };
 
@@ -93,7 +127,11 @@ export function useDayTasks() {
     setTasks((prev) =>
       prev.map((task) =>
         task.id === id
-          ? { ...task, executedMinutes: newExecutedMinutes }
+          ? {
+              ...task,
+              executedMinutes: newExecutedMinutes,
+              executedSeconds: newExecutedMinutes * 60, // Sincroniza os segundos
+            }
           : task,
       ),
     );

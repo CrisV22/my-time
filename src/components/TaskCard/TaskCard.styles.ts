@@ -2,6 +2,17 @@ import { COLORS } from "@/constants/colors";
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
+  container: {
+    alignItems: "flex-end",
+  },
+  progressBarTrack: {
+    width: 100, // Largura total fixa da barra
+    height: 10,
+    backgroundColor: "#E0E0E0", // Cor de fundo do trilho
+    borderRadius: 5,
+    flexDirection: "row",
+    overflow: "hidden", // Mantém as bordas arredondadas nos cantos
+  },
   card: {
     backgroundColor: COLORS.cardBg,
     borderRadius: 16,
@@ -19,9 +30,13 @@ export const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
+    backgroundColor: COLORS.blue,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
+  },
+  pauseButton: {
+    backgroundColor: COLORS.transfer,
   },
   titleContainer: {
     flex: 1,
@@ -44,15 +59,30 @@ export const styles = StyleSheet.create({
     width: 60,
     height: 8,
     borderRadius: 4,
+    backgroundColor: COLORS.iconMuted || "#E0E0E0",
     flexDirection: "row",
     overflow: "hidden",
   },
-  miniBarSegment: {
+  progressBarGreen: {
     height: "100%",
+    backgroundColor: COLORS.executed,
+    borderTopLeftRadius: 4,
+    borderBottomLeftRadius: 4,
+  },
+  progressBarRed: {
+    height: "100%",
+    backgroundColor: COLORS.overdue,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  roundedRight: {
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
   },
   overdueText: {
     fontSize: 10,
     fontWeight: "bold",
+    color: COLORS.overdue,
     marginTop: 2,
   },
   actionsRow: {

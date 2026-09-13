@@ -43,8 +43,6 @@ export default function DayScreen() {
     handleAddTask,
     handleUpdateTask,
     handleTogglePlay,
-    handlerExecutedMinutes,
-    handleTransferTask,
     handleDeleteTask,
   } = useDayTasks();
 
