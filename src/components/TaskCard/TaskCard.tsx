@@ -130,7 +130,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             )}
           </View>
 
-          {/* Indicador de minutos excedidos (+22min) */}
+          {/* Indicador de minutos excedidos */}
           {isOverdue && (
             <Text style={styles.overdueText}>
               +{overdueMinutes > 0 ? overdueMinutes : 1}min

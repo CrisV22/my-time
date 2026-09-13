@@ -1,120 +1,160 @@
 // src/components/DayTimelineCard/DayTimelineCard.tsx
-import React from "react";
 import { Text, View } from "react-native";
-
-import { COLORS } from "@/constants/colors";
 import { styles } from "./DayTimelineCard.styles";
 
-export interface TimelineProgress {
-  executedPercentage: number;
-  overduePercentage: number;
-  plannedPercentage: number;
-  openPercentage: number;
-}
-
 interface DayTimelineCardProps {
-  startTime?: string;
-  endTime: string;
-  progress?: TimelineProgress;
+  readonly startTime: string;
+  readonly endTime: string;
+  readonly calculatedEndTime?: string;
+  readonly totalEstimatedMinutes: number;
+  readonly totalExecutedMinutes: number;
+  readonly totalOverdueMinutes: number;
 }
 
-export const DayTimelineCard: React.FC<DayTimelineCardProps> = ({
-  startTime = "08:00",
+// Converte "HH:mm" para minutos no dia
+const parseTimeToMinutes = (timeStr?: string): number => {
+  if (!timeStr?.includes(":")) return 0;
+  const parts = timeStr.split(":");
+  const hours = Number(parts[0]);
+  const minutes = Number(parts[1]);
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) return 0;
+  return hours * 60 + minutes;
+};
+
+export function DayTimelineCard({
+  startTime,
   endTime,
-  progress = {
-    executedPercentage: 0,
-    overduePercentage: 0,
-    plannedPercentage: 0,
-    openPercentage: 100,
-  },
-}) => {
+  calculatedEndTime,
+  totalEstimatedMinutes = 0,
+  totalExecutedMinutes = 0,
+  totalOverdueMinutes = 0,
+}: DayTimelineCardProps) {
+  const validStartTime =
+    startTime?.includes(":") && !startTime.includes("-") ? startTime : "00:00";
+  const validEndTime =
+    endTime?.includes(":") && !endTime.includes("-") ? endTime : "23:59";
+  const displayCalculatedEnd = calculatedEndTime || endTime;
+
+  const startInMinutes = parseTimeToMinutes(validStartTime);
+  const endInMinutes = parseTimeToMinutes(validEndTime);
+  const calculatedEndInMinutes = parseTimeToMinutes(displayCalculatedEnd);
+
+  // Identifica se ultrapassa o horário limite ou se vira o dia
+  const isOvernightOrExceeded =
+    calculatedEndInMinutes < startInMinutes ||
+    calculatedEndInMinutes > endInMinutes;
+
+  // Janela disponível em minutos
+  let totalAvailableMinutes = endInMinutes - startInMinutes;
+  if (totalAvailableMinutes <= 0) {
+    totalAvailableMinutes = 24 * 60 + totalAvailableMinutes;
+  }
+
+  // Define a escala da barra
+  const totalRequiredMinutes = Math.max(
+    totalEstimatedMinutes,
+    totalExecutedMinutes,
+  );
+  const maxBarMinutes = Math.max(
+    isOvernightOrExceeded ? totalRequiredMinutes : totalAvailableMinutes,
+    1,
+  );
+
+  // Minutos por segmento
+  const executedWithinEstimate = Math.min(
+    totalExecutedMinutes,
+    totalEstimatedMinutes,
+  );
+  const plannedRemaining = Math.max(
+    0,
+    totalEstimatedMinutes - totalExecutedMinutes,
+  );
+  const overdueMinutes = totalOverdueMinutes;
+
+  // Porcentagens
+  const executedPercent = Math.max(
+    0,
+    (executedWithinEstimate / maxBarMinutes) * 100,
+  );
+  const plannedPercent = Math.max(0, (plannedRemaining / maxBarMinutes) * 100);
+  const overduePercent = Math.max(0, (overdueMinutes / maxBarMinutes) * 100);
+
   return (
-    <View style={styles.card}>
+    <View style={styles.container}>
       <Text style={styles.title}>Linha do tempo do dia</Text>
 
-      {/* Barra Multi-Segmentada usando as cores centralizadas */}
+      {/* Track da Barra Multi-segmento */}
       <View style={styles.progressBarBackground}>
-        {progress.executedPercentage > 0 && (
+        {/* Executado (Verde) */}
+        {executedPercent > 0 && (
           <View
             style={[
-              styles.progressSegment,
-              {
-                width: `${progress.executedPercentage}%`,
-                backgroundColor: COLORS.executed,
-              },
+              styles.segmentExecuted,
+              { width: `${Math.min(executedPercent, 100)}%` },
             ]}
           />
         )}
-        {progress.overduePercentage > 0 && (
+
+        {/* Planejado / Restante (Azul) */}
+        {plannedPercent > 0 && (
           <View
             style={[
-              styles.progressSegment,
-              {
-                width: `${progress.overduePercentage}%`,
-                backgroundColor: COLORS.overdue,
-              },
+              styles.segmentPlanned,
+              { width: `${Math.min(plannedPercent, 100 - executedPercent)}%` },
             ]}
           />
         )}
-        {progress.plannedPercentage > 0 && (
+
+        {/* Ultrapassado / Overdue (Vermelho) */}
+        {overduePercent > 0 && (
           <View
             style={[
-              styles.progressSegment,
-              {
-                width: `${progress.plannedPercentage}%`,
-                backgroundColor: COLORS.planned,
-              },
-            ]}
-          />
-        )}
-        {progress.openPercentage > 0 && (
-          <View
-            style={[
-              styles.progressSegment,
-              {
-                width: `${progress.openPercentage}%`,
-                backgroundColor: COLORS.open,
-              },
+              styles.segmentOverdue,
+              { width: `${Math.min(overduePercent, 100)}%` },
             ]}
           />
         )}
       </View>
 
-      {/* Horários de Início e Término */}
-      <View style={styles.timeRow}>
-        <View style={styles.timeColumn}>
-          <Text style={styles.timeLabel}>Início</Text>
-          <Text style={styles.timeValue}>{startTime}</Text>
+      {/* Horários abaixo da barra */}
+      <View style={styles.timeLabelsRow}>
+        <View>
+          <Text style={styles.labelSubtext}>Início</Text>
+          <Text style={styles.timeText}>{startTime || "--:--"}</Text>
         </View>
 
-        <View style={[styles.timeColumn, styles.alignRight]}>
-          <Text style={styles.timeLabel}>Previsão de término</Text>
-          <Text style={styles.timeValue}>{endTime}</Text>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={styles.labelSubtext}>Previsão de término</Text>
+          <Text
+            style={[
+              styles.timeText,
+              isOvernightOrExceeded && styles.timeTextExceeded,
+            ]}
+          >
+            {displayCalculatedEnd || "--:--"}
+          </Text>
         </View>
       </View>
 
-      {/* Legenda com as mesmas constantes */}
+      {/* Legenda de Cores */}
       <View style={styles.legendRow}>
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: COLORS.open }]} />
+          <View style={[styles.legendDot, { backgroundColor: "#EBEBEB" }]} />
           <Text style={styles.legendText}>Em aberto</Text>
         </View>
-
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: COLORS.planned }]} />
+          <View style={[styles.legendDot, { backgroundColor: "#4A80AA" }]} />
           <Text style={styles.legendText}>Planejado</Text>
         </View>
-
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: COLORS.executed }]} />
+          <View style={[styles.legendDot, { backgroundColor: "#52A478" }]} />
           <Text style={styles.legendText}>Executado</Text>
         </View>
-
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: COLORS.overdue }]} />
+          <View style={[styles.legendDot, { backgroundColor: "#D9534F" }]} />
           <Text style={styles.legendText}>Ultrapassado</Text>
         </View>
       </View>
     </View>
   );
-};
+}

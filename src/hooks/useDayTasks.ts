@@ -5,13 +5,66 @@ import { useEffect, useMemo, useState } from "react";
 
 export function useDayTasks() {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [manualEndTime, setManualEndTime] = useState("--:--");
+  const [manualEndTime, setManualEndTime] = useState("22:00");
   const [isEndTimePickerModalVisible, setIsEndTimePickerModalVisible] =
     useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
 
   const [firstTaskTime, setFirstTaskTime] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // Modal de Registro de Execução
+  const [isExecutionModalVisible, setIsExecutionModalVisible] = useState(false);
+  const [selectedTaskForLog, setSelectedTaskForLog] = useState<Task | null>(
+    null,
+  );
+
+  // LÓGICA DE CÁLCULO DE TEMPO TOTAL EXECUTADO E ESTOURADO
+  // Soma do tempo planejado total (em minutos)
+  const totalEstimatedMinutes = tasks.reduce(
+    (acc, t) => acc + (t.estimatedMinutes || 0),
+    0,
+  );
+
+  // Soma do tempo executado total (em minutos)
+  const totalExecutedMinutes = tasks.reduce(
+    (acc, t) => acc + (t.executedMinutes || 0),
+    0,
+  );
+
+  // Soma do tempo ultrapassado (overdue) de tarefas que estouraram o tempo
+  const totalOverdueMinutes = tasks.reduce((acc, t) => {
+    const overdue = (t.executedMinutes || 0) - (t.estimatedMinutes || 0);
+    return acc + (overdue > 0 ? overdue : 0);
+  }, 0);
+
+  // Base de cálculo para a barra (100%).
+  // Se a execução ultrapassar o planejado, a barra se ajusta ao novo total executado.
+  const timelineBaseMinutes = Math.max(
+    totalEstimatedMinutes,
+    totalExecutedMinutes,
+  );
+
+  // Porcentagens relativas à base total (0 a 100%)
+  const executedPercentage =
+    timelineBaseMinutes > 0
+      ? Math.min(100, (totalExecutedMinutes / timelineBaseMinutes) * 100)
+      : 0;
+
+  const overduePercentage =
+    timelineBaseMinutes > 0
+      ? Math.min(100, (totalOverdueMinutes / timelineBaseMinutes) * 100)
+      : 0;
+
+  // Tempo que falta para concluir o planejado (se houver)
+  const remainingMinutes = Math.max(
+    0,
+    totalEstimatedMinutes - totalExecutedMinutes,
+  );
+  const remainingPercentage =
+    timelineBaseMinutes > 0
+      ? (remainingMinutes / timelineBaseMinutes) * 100
+      : 0;
 
   // --- LÓGICA DO CRONÔMETRO (PLAY / PAUSE) ---
   useEffect(() => {
@@ -53,6 +106,41 @@ export function useDayTasks() {
     setIsTaskModalOpen(true);
   };
 
+  // Modal de Registro de Execução
+  const handleOpenExecutionModal = (id: string) => {
+    const task = tasks.find((t) => t.id === id);
+    if (task) {
+      setSelectedTaskForLog(task);
+      setIsExecutionModalVisible(true);
+    }
+  };
+
+  const handleCloseExecutionModal = () => {
+    setIsExecutionModalVisible(false);
+    setSelectedTaskForLog(null);
+  };
+
+  const handleSaveExecutionTime = (addedMinutes: number) => {
+    if (!selectedTaskForLog) return;
+
+    setTasks((prevTasks) =>
+      prevTasks.map((t) => {
+        if (t.id === selectedTaskForLog.id) {
+          const newExecutedMinutes = t.executedMinutes + addedMinutes;
+          return {
+            ...t,
+            executedMinutes: newExecutedMinutes,
+            executedSeconds: newExecutedMinutes * 60, // Mantém os segundos em dia
+          };
+        }
+        return t;
+      }),
+    );
+
+    handleCloseExecutionModal();
+  };
+
+  // Modal de Edição de Tarefa
   const handleOpenEditTaskModal = (id: string) => {
     const taskToEdit = tasks.find((t) => t.id === id);
     if (taskToEdit) {
@@ -146,9 +234,9 @@ export function useDayTasks() {
   // Cálculos de Tempo
   const startTime = firstTaskTime ?? "--:--";
 
-  const totalEstimatedMinutes = useMemo(() => {
-    return tasks.reduce((acc, task) => acc + task.estimatedMinutes, 0);
-  }, [tasks]);
+  // const totalEstimatedMinutes = useMemo(() => {
+  //   return tasks.reduce((acc, task) => acc + task.estimatedMinutes, 0);
+  // }, [tasks]);
 
   const calculatedEndTime = useMemo(() => {
     if (tasks.length === 0) return manualEndTime;
@@ -175,5 +263,17 @@ export function useDayTasks() {
     handlerExecutedMinutes,
     handleTransferTask,
     handleDeleteTask,
+    isExecutionModalVisible,
+    selectedTaskForLog,
+    handleOpenExecutionModal,
+    handleCloseExecutionModal,
+    handleSaveExecutionTime,
+    totalEstimatedMinutes,
+    totalExecutedMinutes,
+    totalOverdueMinutes,
+    timelineBaseMinutes,
+    executedPercentage,
+    overduePercentage,
+    remainingPercentage,
   };
 }

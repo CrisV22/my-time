@@ -3,75 +3,74 @@ import { COLORS } from "@/constants/colors";
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
-  card: {
-    backgroundColor: COLORS.cardBg,
+  container: {
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     padding: 16,
-    marginBottom: 20,
-    boxShadow: "0px 4px 12px rgba(0, 0, 0, 0.05)",
-    elevation: 3,
+    marginBottom: 16,
   },
   title: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: COLORS.textDark,
+    fontSize: 16,
+    fontWeight: "600",
+    color: COLORS.textDark || "#1A1A1A",
     marginBottom: 12,
   },
-  // Contêiner com os cantos arredondados que corta o conteúdo interno
   progressBarBackground: {
     height: 12,
-    backgroundColor: COLORS.open,
+    width: "100%",
+    backgroundColor: "#EBEBEB",
     borderRadius: 6,
     flexDirection: "row",
-    overflow: "hidden", // Mantém os cantos arredondados nas pontas da barra inteira
-    marginBottom: 16,
+    overflow: "hidden",
+    marginBottom: 12,
   },
-  progressSegment: {
+  segmentExecuted: {
     height: "100%",
-    // Sem borderRadius aqui para que a transição entre cores fique contínua
+    backgroundColor: "#52A478", // Verde
   },
-  timeRow: {
+  segmentPlanned: {
+    height: "100%",
+    backgroundColor: "#4A80AA", // Azul
+  },
+  segmentOverdue: {
+    height: "100%",
+    backgroundColor: "#D9534F", // Vermelho
+  },
+  timeLabelsRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
     marginBottom: 16,
   },
-  timeColumn: {
-    flex: 1,
-  },
-  alignRight: {
-    alignItems: "flex-end",
-  },
-  timeLabel: {
+  labelSubtext: {
     fontSize: 11,
-    color: COLORS.labelMuted,
+    color: COLORS.textMuted || "#8E8E93",
     marginBottom: 2,
   },
-  timeValue: {
+  timeText: {
     fontSize: 18,
     fontWeight: "bold",
-    color: COLORS.textDark,
+    color: COLORS.textDark || "#1C1C1E",
+  },
+  timeTextExceeded: {
+    color: "#D9534F", // Cor vermelha do texto de término estourado
   },
   legendRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#F1F5F9",
   },
   legendItem: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 6,
   },
-  dot: {
+  legendDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    marginRight: 4,
   },
   legendText: {
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: COLORS.textMuted || "#666666",
   },
 });

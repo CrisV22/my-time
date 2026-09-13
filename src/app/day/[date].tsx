@@ -6,14 +6,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 // Componentes
 import { DayEndTimeCard } from "@/components/DayEndTimeCard/DayEndTimeCard";
-import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { EndTimePickerModal } from "@/components/EndTimePickerModal/EndTimePickerModal";
+import { ExecutionModal } from "@/components/ExecutionModal/ExecutionModal";
 import { Header } from "@/components/Header/Header";
 import { TaskCard } from "@/components/TaskCard/TaskCard";
 import { TaskModal } from "@/components/TaskModal/TaskModal";
 import { TimePrecisionCard } from "@/components/TimePrecisionCard/TimePrecisionCard";
 
 // Utilitários e Constantes
+import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { TaskEmptyState } from "@/components/TaskEmptyState/TaskEmptyState";
 import { COLORS } from "@/constants/colors";
 import { useDayTasks } from "@/hooks/useDayTasks";
@@ -34,6 +35,11 @@ export default function DayScreen() {
     isEndTimePickerModalVisible,
     isTaskModalOpen,
     editingTask,
+    isExecutionModalVisible,
+    selectedTaskForLog,
+    totalEstimatedMinutes,
+    totalExecutedMinutes,
+    totalOverdueMinutes,
     handleEditEndTime,
     handleSaveEndTime,
     handleCloseEndTimeModal,
@@ -44,6 +50,9 @@ export default function DayScreen() {
     handleUpdateTask,
     handleTogglePlay,
     handleDeleteTask,
+    handleOpenExecutionModal,
+    handleCloseExecutionModal,
+    handleSaveExecutionTime,
   } = useDayTasks();
 
   return (
@@ -75,13 +84,11 @@ export default function DayScreen() {
         {/* Linha do Tempo Dinâmica */}
         <DayTimelineCard
           startTime={startTime}
-          endTime={calculatedEndTime}
-          progress={{
-            executedPercentage: tasks.length > 0 ? 55 : 0,
-            overduePercentage: tasks.length > 0 ? 2 : 0,
-            plannedPercentage: tasks.length > 0 ? 18 : 0,
-            openPercentage: tasks.length > 0 ? 25 : 100,
-          }}
+          endTime={manualEndTime}
+          calculatedEndTime={calculatedEndTime}
+          totalEstimatedMinutes={totalEstimatedMinutes}
+          totalExecutedMinutes={totalExecutedMinutes}
+          totalOverdueMinutes={totalOverdueMinutes}
         />
 
         {/* Seção de Lista de Tarefas */}
@@ -98,6 +105,7 @@ export default function DayScreen() {
               onTogglePlay={handleTogglePlay}
               onEdit={handleOpenEditTaskModal}
               onDelete={handleDeleteTask}
+              onAddTime={handleOpenExecutionModal}
             />
           ))
         )}
@@ -112,6 +120,7 @@ export default function DayScreen() {
         <Ionicons name="add" size={28} color={COLORS.white} />
       </TouchableOpacity>
 
+      {/* Modal de Adição/Edição de Tarefa */}
       <TaskModal
         visible={isTaskModalOpen}
         onClose={handleCloseTaskModal}
@@ -119,6 +128,15 @@ export default function DayScreen() {
         initialTitle={editingTask?.title}
         initialMinutes={editingTask?.estimatedMinutes}
         initialNotes={editingTask?.notes}
+      />
+
+      {/* Modal de Registro de Execução */}
+      <ExecutionModal
+        visible={isExecutionModalVisible}
+        taskTitle={selectedTaskForLog?.title}
+        currentExecutedMinutes={selectedTaskForLog?.executedMinutes}
+        onClose={handleCloseExecutionModal}
+        onSave={handleSaveExecutionTime}
       />
     </SafeAreaView>
   );
