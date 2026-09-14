@@ -14,3 +14,8 @@ src/
 │ ├── Header.tsx
 │ └── Header.styles.ts # Estilos específicos de componentes podem ficar aqui
 ...
+
+TECHS
+React native
+Expo
+Expo Application Services
