@@ -9,6 +9,7 @@ export interface TaskEntity {
   executed_minutes: number;
   overdue_minutes: number;
   status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  started_at?: number | null;
 }
 
 export const taskRepository = {
@@ -25,14 +26,15 @@ export const taskRepository = {
   async saveTask(task: TaskEntity): Promise<void> {
     const db = await getDatabase();
     await db.runAsync(
-      `INSERT INTO tasks (id, date, title, estimated_minutes, executed_minutes, overdue_minutes, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO tasks (id, date, title, estimated_minutes, executed_minutes, overdue_minutes, status, started_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          title = excluded.title,
          estimated_minutes = excluded.estimated_minutes,
          executed_minutes = excluded.executed_minutes,
          overdue_minutes = excluded.overdue_minutes,
-         status = excluded.status;`,
+         status = excluded.status,
+         started_at = excluded.started_at;`,
       [
         task.id,
         task.date,
@@ -41,6 +43,7 @@ export const taskRepository = {
         task.executed_minutes,
         task.overdue_minutes,
         task.status,
+        task.started_at ?? null,
       ],
     );
   },

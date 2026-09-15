@@ -5,15 +5,32 @@ import { addMinutesToTime } from "@/utils/timeUtils";
 import { useEffect, useMemo, useState } from "react";
 
 // Converte do formato do SQLite (TaskEntity) para o formato da Interface (Task)
-const mapEntityToTask = (entity: TaskEntity): Task => ({
-  id: entity.id,
-  title: entity.title,
-  estimatedMinutes: Number(entity.estimated_minutes) || 0,
-  executedMinutes: Number(entity.executed_minutes) || 0,
-  executedSeconds: Number(entity.executed_minutes) * 60 || 0,
-  notes: "",
-  isRunning: false,
-});
+const mapEntityToTask = (entity: TaskEntity): Task => {
+  const baseExecutedSeconds = (Number(entity.executed_minutes) || 0) * 60;
+  let isRunning = false;
+  let currentSeconds = baseExecutedSeconds;
+
+  // Se tem started_at, a tarefa está rodando em background!
+  if (entity.started_at) {
+    isRunning = true;
+    // O started_at virtual já contém todo o histórico acumulado + tempo de background
+    currentSeconds = Math.max(
+      0,
+      Math.floor((Date.now() - entity.started_at) / 1000),
+    );
+  }
+
+  return {
+    id: entity.id,
+    title: entity.title,
+    estimatedMinutes: Number(entity.estimated_minutes) || 0,
+    executedMinutes: Math.floor(currentSeconds / 60),
+    executedSeconds: currentSeconds,
+    notes: "",
+    isRunning,
+    startedAt: entity.started_at ?? null,
+  };
+};
 
 export function useDayTasks(selectedDate: string) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -46,23 +63,35 @@ export function useDayTasks(selectedDate: string) {
         );
 
         const mappedTasks = loadedEntities.map(mapEntityToTask);
+
+        // Persiste no SQLite tarefas que continuavam rodando enquanto o app estava fechado
+        for (const task of mappedTasks) {
+          if (task.isRunning) {
+            await taskRepository.saveTask({
+              id: task.id,
+              date: selectedDate,
+              title: task.title,
+              estimated_minutes: task.estimatedMinutes,
+              executed_minutes: task.executedMinutes,
+              overdue_minutes: Math.max(
+                0,
+                task.executedMinutes - task.estimatedMinutes,
+              ),
+              status: "IN_PROGRESS",
+              started_at: task.startedAt,
+            });
+          }
+        }
+
         setTasks(mappedTasks);
         setManualEndTime(savedEndTime);
 
-        // Se já existem tarefas no dia ao entrar na tela, definimos o startTime inicial
         if (mappedTasks.length > 0) {
-          // Tenta buscar o horário de início salvo para esse dia específico
           const savedFirstTime = await taskRepository.getSetting(
             `firstTaskTime_${selectedDate}`,
             "",
           );
-
-          if (savedFirstTime) {
-            setFirstTaskTime(savedFirstTime);
-          } else {
-            // Caso seja um dia antigo sem registro de horário inicial, usa "08:00" como padrão
-            setFirstTaskTime("08:00");
-          }
+          setFirstTaskTime(savedFirstTime || "08:00");
         } else {
           setFirstTaskTime(null);
         }
@@ -79,35 +108,41 @@ export function useDayTasks(selectedDate: string) {
   // 2. CRONÔMETRO (PLAY / PAUSE)
   useEffect(() => {
     const activeTask = tasks.find((t) => t.isRunning);
-    if (!activeTask) return;
+    if (!activeTask?.startedAt) return;
 
     const interval = setInterval(() => {
+      const now = Date.now();
+
       setTasks((prevTasks) =>
         prevTasks.map((task) => {
-          if (task.id === activeTask.id) {
-            const currentSeconds = (task.executedSeconds || 0) + 1;
-            const newExecutedMinutes = Math.floor(currentSeconds / 60);
+          if (task.isRunning && task.startedAt) {
+            const totalSeconds = Math.max(
+              0,
+              Math.floor((now - task.startedAt) / 1000),
+            );
+            const totalMinutes = Math.floor(totalSeconds / 60);
 
-            // Atualiza no banco SQLite quando completa 1 minuto novo
-            if (newExecutedMinutes !== task.executedMinutes) {
+            // Se mudou de minuto, persiste em background no SQLite para não perder caso o app feche
+            if (totalMinutes !== task.executedMinutes) {
               taskRepository.saveTask({
                 id: task.id,
                 date: selectedDate,
                 title: task.title,
                 estimated_minutes: task.estimatedMinutes,
-                executed_minutes: newExecutedMinutes,
+                executed_minutes: totalMinutes,
                 overdue_minutes: Math.max(
                   0,
-                  newExecutedMinutes - task.estimatedMinutes,
+                  totalMinutes - task.estimatedMinutes,
                 ),
                 status: "IN_PROGRESS",
+                started_at: task.startedAt,
               });
             }
 
             return {
               ...task,
-              executedSeconds: currentSeconds,
-              executedMinutes: newExecutedMinutes,
+              executedSeconds: totalSeconds,
+              executedMinutes: totalMinutes,
             };
           }
           return task;
@@ -116,7 +151,11 @@ export function useDayTasks(selectedDate: string) {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [tasks, selectedDate]);
+  }, [
+    selectedDate,
+    tasks.find((t) => t.isRunning)?.id,
+    tasks.find((t) => t.isRunning)?.startedAt,
+  ]);
 
   // 3. CÁLCULOS DA LINHA DO TEMPO
   const totalEstimatedMinutes = tasks.reduce(
@@ -289,13 +328,82 @@ export function useDayTasks(selectedDate: string) {
     handleCloseExecutionModal();
   };
 
-  const handleTogglePlay = (id: string) => {
-    setTasks((prevTasks) =>
-      prevTasks.map((task) => ({
-        ...task,
-        isRunning: task.id === id ? !task.isRunning : false,
-      })),
-    );
+  const handleTogglePlay = async (id: string) => {
+    const targetTask = tasks.find((t) => t.id === id);
+    if (!targetTask) return;
+
+    const now = Date.now();
+    const willRun = !targetTask.isRunning;
+
+    if (willRun) {
+      // 1. DANDO PLAY:
+      // Calcula quantos milissegundos a tarefa já acumulou anteriormente
+      const alreadyExecutedMs = targetTask.executedMinutes * 60 * 1000;
+
+      // O timestamp virtual recua no tempo para cobrir os minutos já executados
+      const virtualStartedAt = now - alreadyExecutedMs;
+
+      const updatedTask: Task = {
+        ...targetTask,
+        isRunning: true,
+        startedAt: virtualStartedAt,
+      };
+
+      // Atualiza o estado: ativa a tarefa atual e pausa qualquer outra que estivesse rodando
+      setTasks((prev) =>
+        prev.map((t) =>
+          t.id === id
+            ? updatedTask
+            : { ...t, isRunning: false, startedAt: null },
+        ),
+      );
+
+      // Salva o virtualStartedAt no SQLite
+      await taskRepository.saveTask({
+        id: updatedTask.id,
+        date: selectedDate,
+        title: updatedTask.title,
+        estimated_minutes: updatedTask.estimatedMinutes,
+        executed_minutes: updatedTask.executedMinutes,
+        overdue_minutes: Math.max(
+          0,
+          updatedTask.executedMinutes - updatedTask.estimatedMinutes,
+        ),
+        status: "IN_PROGRESS",
+        started_at: virtualStartedAt,
+      });
+    } else {
+      // 2. DANDO PAUSE:
+      // Calcula o tempo total exato acumulado com base no relógio do sistema
+      const elapsedMs = targetTask.startedAt ? now - targetTask.startedAt : 0;
+      const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
+      const finalExecutedMinutes = Math.floor(totalSeconds / 60);
+
+      const updatedTask: Task = {
+        ...targetTask,
+        isRunning: false,
+        startedAt: null,
+        executedMinutes: finalExecutedMinutes,
+        executedSeconds: totalSeconds,
+      };
+
+      setTasks((prev) => prev.map((t) => (t.id === id ? updatedTask : t)));
+
+      // Salva os minutos consolidados no SQLite e zera o started_at
+      await taskRepository.saveTask({
+        id: updatedTask.id,
+        date: selectedDate,
+        title: updatedTask.title,
+        estimated_minutes: updatedTask.estimatedMinutes,
+        executed_minutes: finalExecutedMinutes,
+        overdue_minutes: Math.max(
+          0,
+          finalExecutedMinutes - updatedTask.estimatedMinutes,
+        ),
+        status: "IN_PROGRESS",
+        started_at: null,
+      });
+    }
   };
 
   // Controles de Modais

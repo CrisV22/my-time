@@ -14,6 +14,7 @@ export interface Task {
   estimatedMinutes: number;
   isRunning?: boolean;
   notes?: string;
+  startedAt?: number | null;
 }
 
 interface TaskCardProps {
