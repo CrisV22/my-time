@@ -36,7 +36,7 @@ export default function HomeScreen() {
         {/* Cabeçalho */}
         <Text style={styles.mainTitle}>Chronos</Text>
         <Text style={styles.subtitle}>
-          Planeje com calma, e faça mais do que te faz feliz.
+          Planeje e faça mais do que te faz feliz.
         </Text>
 
         {/* Card do Dia Atual */}
