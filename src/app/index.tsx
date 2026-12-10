@@ -34,7 +34,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Cabeçalho */}
-        <Text style={styles.mainTitle}>Chronos</Text>
+        <Text style={styles.mainTitle}>MyTime</Text>
         <Text style={styles.subtitle}>
           Planeje e faça mais do que te faz feliz.
         </Text>
