@@ -22,3 +22,40 @@ export const calculateEndTime = (
   const startMinutes = timeToMinutes(startTime);
   return minutesToTime(startMinutes + totalEstimatedMinutes);
 };
+
+/**
+ * Soma minutos a um horário no formato "HH:MM" e retorna o novo horário "HH:MM".
+ * Retorna "--:--" caso os dados de entrada sejam inválidos.
+ */
+export function addMinutesToTime(
+  startTime: string,
+  minutesToAdd: number,
+): string {
+  if (
+    !startTime ||
+    typeof startTime !== "string" ||
+    Number.isNaN(minutesToAdd)
+  ) {
+    return "--:--";
+  }
+
+  const parts = startTime.split(":");
+  if (parts.length !== 2) return "--:--";
+
+  const hours = Number.parseInt(parts[0], 10);
+  const mins = Number.parseInt(parts[1], 10);
+
+  if (Number.isNaN(hours) || Number.isNaN(mins)) return "--:--";
+
+  // Evita minutos negativos ou NaN
+  const safeMinutes = Math.max(0, minutesToAdd || 0);
+
+  const totalMinutes = hours * 60 + mins + safeMinutes;
+  const endHours = Math.floor(totalMinutes / 60) % 24;
+  const endMins = totalMinutes % 60;
+
+  const formattedHours = String(endHours).padStart(2, "0");
+  const formattedMins = String(endMins).padStart(2, "0");
+
+  return `${formattedHours}:${formattedMins}`;
+}

@@ -31,6 +31,7 @@ export default function DayScreen() {
     tasks,
     startTime,
     manualEndTime,
+    // endTime,
     calculatedEndTime,
     isEndTimePickerModalVisible,
     isTaskModalOpen,
@@ -53,7 +54,7 @@ export default function DayScreen() {
     handleOpenExecutionModal,
     handleCloseExecutionModal,
     handleSaveExecutionTime,
-  } = useDayTasks();
+  } = useDayTasks(date);
 
   return (
     <SafeAreaView style={styles.container}>

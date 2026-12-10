@@ -15,7 +15,9 @@ src/
 │ └── Header.styles.ts # Estilos específicos de componentes podem ficar aqui
 ...
 
-TECHS
+FE
 React native
 Expo
-Expo Application Services
+
+DB
+ExpoSQLite

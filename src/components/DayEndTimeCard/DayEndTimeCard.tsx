@@ -24,7 +24,7 @@ export const DayEndTimeCard: React.FC<DayEndTimeCardProps> = ({
           color={COLORS.blue}
           style={styles.moonIcon}
         />
-        <Text style={styles.cardTitle}>Finalizar o dia às</Text>
+        <Text style={styles.cardTitle}>Finalizar às</Text>
       </View>
 
       <View style={styles.endTimeBody}>
