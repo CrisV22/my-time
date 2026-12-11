@@ -328,6 +328,38 @@ export function useDayTasks(selectedDate: string) {
     handleCloseExecutionModal();
   };
 
+  const calculateElapsedFromStart = (
+    startedAt: number | null | undefined,
+    now: number,
+  ) => {
+    const totalSeconds = startedAt
+      ? Math.max(0, Math.floor((now - startedAt) / 1000))
+      : 0;
+    const totalMinutes = Math.floor(totalSeconds / 60);
+
+    return { totalSeconds, totalMinutes };
+  };
+
+  const persistTaskState = async (
+    task: Task,
+    date: string,
+    status: "PENDING" | "IN_PROGRESS",
+  ) => {
+    await taskRepository.saveTask({
+      id: task.id,
+      date,
+      title: task.title,
+      estimated_minutes: task.estimatedMinutes,
+      executed_minutes: task.executedMinutes,
+      overdue_minutes: Math.max(
+        0,
+        task.executedMinutes - task.estimatedMinutes,
+      ),
+      status,
+      started_at: task.startedAt,
+    });
+  };
+
   const handleTogglePlay = async (id: string) => {
     const targetTask = tasks.find((t) => t.id === id);
     if (!targetTask) return;
@@ -336,11 +368,27 @@ export function useDayTasks(selectedDate: string) {
     const willRun = !targetTask.isRunning;
 
     if (willRun) {
-      // 1. DANDO PLAY:
-      // Calcula quantos milissegundos a tarefa já acumulou anteriormente
-      const alreadyExecutedMs = targetTask.executedMinutes * 60 * 1000;
+      // 1. [ALTERADO] Identifica e pausa no estado e no SQLite qualquer tarefa que já estava rodando
+      const previousRunningTask = tasks.find((t) => t.id !== id && t.isRunning);
+      let pausedPreviousTask: Task | null = null;
 
-      // O timestamp virtual recua no tempo para cobrir os minutos já executados
+      if (previousRunningTask) {
+        const { totalSeconds, totalMinutes } = calculateElapsedFromStart(
+          previousRunningTask.startedAt,
+          now,
+        );
+
+        pausedPreviousTask = {
+          ...previousRunningTask,
+          isRunning: false,
+          startedAt: null,
+          executedMinutes: totalMinutes,
+          executedSeconds: totalSeconds,
+        };
+      }
+
+      // 2. DANDO PLAY na tarefa selecionada:
+      const alreadyExecutedMs = targetTask.executedMinutes * 60 * 1000;
       const virtualStartedAt = now - alreadyExecutedMs;
 
       const updatedTask: Task = {
@@ -349,60 +397,40 @@ export function useDayTasks(selectedDate: string) {
         startedAt: virtualStartedAt,
       };
 
-      // Atualiza o estado: ativa a tarefa atual e pausa qualquer outra que estivesse rodando
       setTasks((prev) =>
-        prev.map((t) =>
-          t.id === id
-            ? updatedTask
-            : { ...t, isRunning: false, startedAt: null },
-        ),
+        prev.map((t) => {
+          if (t.id === id) return updatedTask;
+          if (pausedPreviousTask && t.id === pausedPreviousTask.id) {
+            return pausedPreviousTask;
+          }
+          return { ...t, isRunning: false, startedAt: null };
+        }),
       );
 
-      // Salva o virtualStartedAt no SQLite
-      await taskRepository.saveTask({
-        id: updatedTask.id,
-        date: selectedDate,
-        title: updatedTask.title,
-        estimated_minutes: updatedTask.estimatedMinutes,
-        executed_minutes: updatedTask.executedMinutes,
-        overdue_minutes: Math.max(
-          0,
-          updatedTask.executedMinutes - updatedTask.estimatedMinutes,
-        ),
-        status: "IN_PROGRESS",
-        started_at: virtualStartedAt,
-      });
+      // 3. [ALTERADO] Persiste tanto a pausa da tarefa anterior quanto o play da nova
+      await Promise.all([
+        pausedPreviousTask
+          ? persistTaskState(pausedPreviousTask, selectedDate, "IN_PROGRESS")
+          : Promise.resolve(),
+        persistTaskState(updatedTask, selectedDate, "IN_PROGRESS"),
+      ]);
     } else {
-      // 2. DANDO PAUSE:
-      // Calcula o tempo total exato acumulado com base no relógio do sistema
-      const elapsedMs = targetTask.startedAt ? now - targetTask.startedAt : 0;
-      const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-      const finalExecutedMinutes = Math.floor(totalSeconds / 60);
+      // 4. [ALTERADO] DANDO PAUSE: reutiliza o cálculo de tempo e a persistência padronizada
+      const { totalSeconds, totalMinutes } = calculateElapsedFromStart(
+        targetTask.startedAt,
+        now,
+      );
 
       const updatedTask: Task = {
         ...targetTask,
         isRunning: false,
         startedAt: null,
-        executedMinutes: finalExecutedMinutes,
+        executedMinutes: totalMinutes,
         executedSeconds: totalSeconds,
       };
 
       setTasks((prev) => prev.map((t) => (t.id === id ? updatedTask : t)));
-
-      // Salva os minutos consolidados no SQLite e zera o started_at
-      await taskRepository.saveTask({
-        id: updatedTask.id,
-        date: selectedDate,
-        title: updatedTask.title,
-        estimated_minutes: updatedTask.estimatedMinutes,
-        executed_minutes: finalExecutedMinutes,
-        overdue_minutes: Math.max(
-          0,
-          finalExecutedMinutes - updatedTask.estimatedMinutes,
-        ),
-        status: "IN_PROGRESS",
-        started_at: null,
-      });
+      await persistTaskState(updatedTask, selectedDate, "IN_PROGRESS");
     }
   };
 
