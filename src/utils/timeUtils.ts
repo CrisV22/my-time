@@ -1,6 +1,15 @@
 // src/utils/timeUtils.ts
 
 /**
+ * Formata um objeto `Date` no padrão "HH:mm" com zero à esquerda.
+ */
+export function formatDateToHHMM(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+/**
  * Converte string "HH:mm" para minutos a partir de 00:00
  */
 export const timeToMinutes = (timeStr: string): number => {

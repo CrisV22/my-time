@@ -17,7 +17,7 @@ import { TimePrecisionCard } from "@/components/TimePrecisionCard/TimePrecisionC
 import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { TaskEmptyState } from "@/components/TaskEmptyState/TaskEmptyState";
 import { COLORS } from "@/constants/colors";
-import { useDayTasks } from "@/hooks/useDayTasks";
+import { useDayController } from "@/hooks/useDayController";
 import { formatDateTitle } from "@/utils/dateUtils";
 import { styles } from "../../styles/[date].styles";
 
@@ -54,7 +54,7 @@ export default function DayScreen() {
     handleOpenExecutionModal,
     handleCloseExecutionModal,
     handleSaveExecutionTime,
-  } = useDayTasks(date);
+  } = useDayController(date);
 
   return (
     <SafeAreaView style={styles.container}>

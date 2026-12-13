@@ -14,16 +14,35 @@
 
 ## Architechture
 
-src/
-├── domain/ # Regras de negócio puras (TypeScript puro, 100% testável sem React)
-│ ├── taskMapper.ts # Converte TaskEntity <-> Task e payloads de persistência
-│ └── timelineCalculator.ts # Cálculos de totais, overdue, porcentagens e precisão (0-50, 51-79, 80-100)
-├── services/ # Casos de uso / orquestração com o repositório (SQLite)
-│ └── taskService.ts # Regras como "iniciar tarefa pausando a anterior", CRUD persistido, merge/transferência
-├── hooks/ # Hooks pequenos e focados em estado de tela
-│ ├── useTaskTimer.ts # Apenas o intervalo de 1s e controle de play/pause
-│ ├── useDayModals.ts # Estados de abertura/fechamento e seleção dos 3 modais
-│ └── useDayTasks.ts # Hook orquestrador (fachada fina que une dados, timer e modais para a tela)
+# Arquitetura do Sistema de Rastreamento de Tarefas
+
+A arquitetura do projeto é organizada em camadas bem definidas para evitar acoplamento excessivo e concentrar cada responsabilidade no seu devido lugar. Em vez de manter regras de negócio, cálculos temporais, acesso a banco de dados e controle de interface misturados em um único hook ou componente, o sistema separa **domínio**, **serviços/casos de uso**, **persistência**, **hooks de estado/coordenação** e **testes**.
+
+---
+
+## Visão Geral das Camadas e Árvore de Arquivos
+
+```text
+src/ — Raiz do código-fonte da aplicação
+├── domain/ — Camada de domínio: modelos, tipos, constantes e cálculos puros sem dependência de React ou banco
+│   ├── task.ts — Define os tipos e constantes do domínio de tarefas (como Task e TASK_STATUS)
+│   └── timelineCalculator.ts — Funções puras para cálculos da linha do tempo, horário inicial e previsão de término
+├── services/ — Camada de serviços: orquestração de casos de uso e ponte entre domínio e persistência
+│   ├── taskService.ts — Casos de uso da sessão do dia, CRUD/atualizações de tarefas e contrato TaskPersistencePort
+│   └── __tests__/ — Suítes de teste da camada de serviços
+│       └── taskService.test.ts — Testes unitários/de caso de uso do taskService com repositório mockado
+├── database/ — Camada de persistência: acesso concreto ao banco local (SQLite) e configurações
+│   └── taskRepository.ts — Lê, salva e remove tarefas (TaskEntity) por data e gerencia configurações do dia
+├── hooks/ — Camada de hooks: estado reativo, cronômetro, modais e coordenação da tela
+│   ├── useDayController.ts — Hook coordenador principal da tela do dia para uma selectedDate
+│   ├── useDayModals.ts — Sub-hook especializado na visibilidade e seleção dos modais da tela do dia
+│   ├── useTaskTimer.ts — Hook especializado na orquestração do cronômetro, exclusividade e callbacks de início/pausa
+│   └── __tests__/ — Suítes de teste e helpers da camada de hooks
+│       ├── renderTimerHook.tsx — Helper dedicado para montar o useTaskTimer com estado local de Task[] nos testes
+│       ├── useDayController.test.tsx — Testes de integração do hook coordenador mockando taskService e useTaskTimer
+│       └── useTaskTimer.test.tsx — Testes isolados do comportamento do cronômetro via renderTimerHook.tsx
+└── test-utils/ — Utilitários compartilhados de teste para evitar duplicação de setup e dados fictícios
+    └── taskFactory.ts — Fábrica padronizada de objetos Task com valores padrão e overrides flexíveis
 
 # Contexto do Projeto e Diretrizes de Trabalho
 
@@ -52,3 +71,4 @@ Quando eu colar algum arquivo ou pedir o próximo passo:
 1. Analise o código com foco em responsabilidades, bugs potenciais e aderência ao fluxo acumulativo.
 2. Entregue o código atualizado **sempre com comentários explicativos**.
 3. Aponte ajustes necessários nos testes unitários sempre que uma assinatura ou regra mudar.
+```
