@@ -3,6 +3,7 @@ export const COLORS = {
   green: "rgb(88, 165, 125)", // Borda verde suave do card
   blue: "rgb(85, 135, 180)", // Fundo do botão Planejar e dia selecionado
   white: "rgb(245, 245, 245)", // Fundo da tela
+  secondWhite: "rgb(248, 250, 252)",
   cardBg: "#FFFFFF", // Fundo branco dos cards
   textDark: "#2C3E50", // Cor dos títulos
   textMuted: "#606F7B", // Cor do subtítulo

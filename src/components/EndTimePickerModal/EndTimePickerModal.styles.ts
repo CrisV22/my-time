@@ -20,7 +20,7 @@ export const styles = StyleSheet.create({
   modalContent: {
     width: "100%",
     maxWidth: 340,
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.secondWhite,
     borderRadius: 20,
     padding: 20,
     alignItems: "center",

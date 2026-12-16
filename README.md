@@ -49,6 +49,9 @@ src/ — Raiz do código-fonte da aplicação
     ├── dateUtils.ts
     ├── numerUtils.ts
     └── timeUtils.ts
+└── constans/
+    ├── colors.ts
+    └── theme.ts
 
 # Contexto do Projeto e Diretrizes de Trabalho
 

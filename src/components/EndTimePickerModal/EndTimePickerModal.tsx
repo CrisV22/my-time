@@ -1,10 +1,11 @@
 // src/components/EndTimePickerModal/EndTimePickerModal.tsx
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, Text, TouchableOpacity, View } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { TimerPicker } from "react-native-timer-picker";
 
-import { COLORS } from "@/constants/colors";
+import {
+  TimeWheelPicker,
+  TimeWheelValue,
+} from "@/components/TimeWheelPicker/TimeWheelPicker";
 import { sanitizeNonNegativeInt } from "@/utils/numberUtils";
 import { styles } from "./EndTimePickerModal.styles";
 
@@ -18,7 +19,7 @@ interface EndTimePickerModalProps {
 const HOURS_COUNT = 24;
 const MINUTES_COUNT = 60;
 
-const parseTimeString = (timeStr: string) => {
+const parseTimeString = (timeStr: string): TimeWheelValue => {
   if (!timeStr || typeof timeStr !== "string") {
     return { hours: 22, minutes: 0 };
   }
@@ -44,31 +45,26 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
     [currentEndTime],
   );
 
-  const [hours, setHours] = useState(() => initialTime.hours);
-  const [minutes, setMinutes] = useState(() => initialTime.minutes);
+  const [wheelValue, setWheelValue] = useState<TimeWheelValue>(initialTime);
+  const [openCycle, setOpenCycle] = useState(0);
 
   useEffect(() => {
     if (visible) {
-      const parsed = parseTimeString(currentEndTime);
-      setHours(parsed.hours);
-      setMinutes(parsed.minutes);
+      setWheelValue(parseTimeString(currentEndTime));
+      setOpenCycle((prev) => prev + 1);
     }
   }, [visible, currentEndTime]);
 
-  const handleDurationChange = useCallback(
-    (duration: { hours: number; minutes: number; seconds: number }) => {
-      setHours(duration.hours);
-      setMinutes(duration.minutes);
-    },
-    [],
-  );
-
   const handleSave = useCallback(() => {
-    const formattedH = formatTwoDigits(hours);
-    const formattedM = formatTwoDigits(minutes);
+    const formattedH = formatTwoDigits(
+      sanitizeNonNegativeInt(wheelValue.hours),
+    );
+    const formattedM = formatTwoDigits(
+      sanitizeNonNegativeInt(wheelValue.minutes),
+    );
     onSave(`${formattedH}:${formattedM}`);
     onClose();
-  }, [hours, minutes, onSave, onClose]);
+  }, [wheelValue, onSave, onClose]);
 
   return (
     <Modal
@@ -77,7 +73,7 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <GestureHandlerRootView style={styles.overlay}>
+      <View style={styles.overlay}>
         <Pressable style={styles.backdrop} onPress={onClose} />
         <View style={styles.modalContent}>
           <Text style={styles.title}>Horário de Encerramento</Text>
@@ -87,31 +83,10 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
 
           <View style={styles.pickerContainer}>
             {visible ? (
-              <TimerPicker
-                key="end-time-picker-active"
-                hideSeconds
-                minuteInterval={1}
-                initialValue={initialTime}
-                onDurationChange={handleDurationChange}
-                padWithNItems={1}
-                hourLabel="h"
-                minuteLabel="min"
-                styles={{
-                  backgroundColor: COLORS.white,
-                  pickerItem: {
-                    fontSize: 22,
-                    fontWeight: "bold",
-                    color: COLORS.textDark,
-                  },
-                  pickerLabel: {
-                    fontSize: 13,
-                    color: COLORS.textMuted,
-                  },
-                  pickerContainer: {
-                    alignItems: "center",
-                    justifyContent: "center",
-                  },
-                }}
+              <TimeWheelPicker
+                pickerKey={`end-time-picker-${openCycle}`}
+                value={initialTime}
+                onChange={setWheelValue}
               />
             ) : null}
           </View>
@@ -126,7 +101,7 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
             </TouchableOpacity>
           </View>
         </View>
-      </GestureHandlerRootView>
+      </View>
     </Modal>
   );
 };

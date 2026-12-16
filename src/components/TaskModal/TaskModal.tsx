@@ -1,13 +1,18 @@
 // src/components/TaskModal/TaskModal.tsx
+import {
+  TimeWheelPicker,
+  TimeWheelValue,
+} from "@/components/TimeWheelPicker/TimeWheelPicker";
 import { COLORS } from "@/constants/colors";
+import { sanitizeNonNegativeInt } from "@/utils/numberUtils";
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Modal,
+  Pressable,
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 import { styles } from "./TaskModal.styles";
@@ -22,43 +27,63 @@ interface TaskModalProps {
 }
 
 const PRESET_MINUTES = [15, 30, 45, 60];
+const DEFAULT_MINUTES = 30;
+
+const minutesToWheelValue = (totalMinutes: number): TimeWheelValue => {
+  const safeMinutes = sanitizeNonNegativeInt(totalMinutes);
+  return {
+    hours: Math.floor(safeMinutes / 60),
+    minutes: safeMinutes % 60,
+  };
+};
 
 export const TaskModal: React.FC<TaskModalProps> = ({
   visible,
   onClose,
   onSave,
   initialTitle = "",
-  initialMinutes = 30,
+  initialMinutes = DEFAULT_MINUTES,
   initialNotes = "",
 }) => {
   const [title, setTitle] = useState(initialTitle);
-  const [minutes, setMinutes] = useState(initialMinutes);
+  const [minutes, setMinutes] = useState<number>(
+    sanitizeNonNegativeInt(initialMinutes) || DEFAULT_MINUTES,
+  );
   const [notes, setNotes] = useState(initialNotes);
+  const [openCycle, setOpenCycle] = useState(0);
 
   useEffect(() => {
     if (visible) {
+      const safeInitial = sanitizeNonNegativeInt(initialMinutes);
       setTitle(initialTitle);
-      setMinutes(initialMinutes || 30);
+      setMinutes(safeInitial > 0 ? safeInitial : DEFAULT_MINUTES);
       setNotes(initialNotes || "");
+      setOpenCycle((prev) => prev + 1);
     }
   }, [visible, initialTitle, initialMinutes, initialNotes]);
 
-  // Funções de incremento / decremento (+ / - 5 min)
-  const handleDecrement = () => {
-    setMinutes((prev) => Math.max(5, prev - 5));
-  };
+  const handleWheelChange = useCallback((next: TimeWheelValue) => {
+    const total =
+      sanitizeNonNegativeInt(next.hours) * 60 +
+      sanitizeNonNegativeInt(next.minutes);
+    setMinutes(total);
+  }, []);
 
-  const handleIncrement = () => {
-    setMinutes((prev) => prev + 5);
-  };
+  const handleSelectPreset = useCallback((preset: number) => {
+    setMinutes(sanitizeNonNegativeInt(preset));
+  }, []);
 
-  const handleSave = () => {
-    if (!title.trim() || minutes <= 0) return;
-    onSave(title.trim(), minutes, notes.trim());
+  const handleSave = useCallback(() => {
+    const trimmedTitle = title.trim();
+    const safeMinutes = sanitizeNonNegativeInt(minutes);
+    if (!trimmedTitle || safeMinutes <= 0) return;
+
+    onSave(trimmedTitle, safeMinutes, notes.trim());
     onClose();
-  };
+  }, [title, minutes, notes, onSave, onClose]);
 
   const isEditing = Boolean(initialTitle);
+  const wheelValue = minutesToWheelValue(minutes);
 
   return (
     <Modal
@@ -67,113 +92,88 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
-          <TouchableWithoutFeedback>
-            <View style={styles.bottomSheet}>
-              {/* Tracinho visual superior */}
-              <View style={styles.handleBar} />
+      <View style={styles.overlay}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={styles.bottomSheet}>
+          <View style={styles.handleBar} />
 
-              {/* Cabeçalho */}
-              <View style={styles.header}>
-                <Text style={styles.modalTitle}>
-                  {isEditing ? "Editar tarefa" : "Nova tarefa"}
-                </Text>
-                <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-                  <Ionicons name="close" size={18} color={COLORS.textDark} />
-                </TouchableOpacity>
-              </View>
+          <View style={styles.header}>
+            <Text style={styles.modalTitle}>
+              {isEditing ? "Editar tarefa" : "Nova tarefa"}
+            </Text>
+            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+              <Ionicons name="close" size={18} color={COLORS.textDark} />
+            </TouchableOpacity>
+          </View>
 
-              {/* 1. Nome */}
-              <Text style={styles.label}>Nome</Text>
-              <TextInput
-                style={styles.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="Ex: Estudar para a prova"
-                placeholderTextColor={COLORS.labelMuted}
+          <Text style={styles.label}>Nome</Text>
+          <TextInput
+            style={styles.input}
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Ex: Estudar para a prova"
+            placeholderTextColor={COLORS.labelMuted}
+          />
+
+          <Text style={styles.label}>Tempo estimado</Text>
+          <View style={styles.pickerWrapper}>
+            {visible ? (
+              <TimeWheelPicker
+                pickerKey={`task-time-picker-${openCycle}`}
+                value={wheelValue}
+                onChange={handleWheelChange}
               />
+            ) : null}
+          </View>
 
-              {/* 2. Tempo estimado com botões - e + */}
-              <Text style={styles.label}>Tempo estimado</Text>
-              <View style={styles.stepperContainer}>
+          <View style={styles.presetRow}>
+            {PRESET_MINUTES.map((m) => {
+              const isSelected = minutes === m;
+              return (
                 <TouchableOpacity
-                  style={styles.stepButton}
-                  onPress={handleDecrement}
+                  key={m}
+                  style={[styles.chip, isSelected && styles.chipActive]}
+                  onPress={() => handleSelectPreset(m)}
+                  activeOpacity={0.7}
                 >
-                  <Ionicons name="remove" size={20} color={COLORS.blue} />
+                  <Text
+                    style={[
+                      styles.chipText,
+                      isSelected && styles.chipTextActive,
+                    ]}
+                  >
+                    {m}
+                  </Text>
                 </TouchableOpacity>
+              );
+            })}
+          </View>
 
-                <View style={styles.timeDisplay}>
-                  <TextInput
-                    style={styles.timeInputText}
-                    value={String(minutes)}
-                    onChangeText={(val) => setMinutes(Number(val) || 0)}
-                    keyboardType="numeric"
-                  />
-                  <Text style={styles.minLabel}>min</Text>
-                </View>
+          <Text style={styles.label}>Notas (opcional)</Text>
+          <TextInput
+            style={styles.input}
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Detalhes ou lembretes"
+            placeholderTextColor={COLORS.labelMuted}
+          />
 
-                <TouchableOpacity
-                  style={styles.stepButton}
-                  onPress={handleIncrement}
-                >
-                  <Ionicons name="add" size={20} color={COLORS.blue} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Atalhos Rápidos (15, 30, 45, 60) */}
-              <View style={styles.presetRow}>
-                {PRESET_MINUTES.map((m) => {
-                  const isSelected = minutes === m;
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.chip, isSelected && styles.chipActive]}
-                      onPress={() => setMinutes(m)}
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          isSelected && styles.chipTextActive,
-                        ]}
-                      >
-                        {m}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* 3. Notas (opcional) */}
-              <Text style={styles.label}>Notas (opcional)</Text>
-              <TextInput
-                style={styles.input}
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Detalhes ou lembretes"
-                placeholderTextColor={COLORS.labelMuted}
-              />
-
-              {/* Botão Principal */}
-              <TouchableOpacity
-                style={[
-                  styles.saveButton,
-                  !title.trim() && styles.saveButtonDisabled,
-                ]}
-                onPress={handleSave}
-                activeOpacity={0.8}
-                disabled={!title.trim()}
-              >
-                <Text style={styles.saveText}>
-                  {isEditing ? "Salvar alterações" : "Adicionar tarefa"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableWithoutFeedback>
+          <TouchableOpacity
+            style={[
+              styles.saveButton,
+              (!title.trim() || sanitizeNonNegativeInt(minutes) <= 0) &&
+                styles.saveButtonDisabled,
+            ]}
+            onPress={handleSave}
+            activeOpacity={0.8}
+            disabled={!title.trim() || sanitizeNonNegativeInt(minutes) <= 0}
+          >
+            <Text style={styles.saveText}>
+              {isEditing ? "Salvar alterações" : "Adicionar tarefa"}
+            </Text>
+          </TouchableOpacity>
         </View>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
