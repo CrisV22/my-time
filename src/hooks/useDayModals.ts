@@ -8,7 +8,8 @@ import { Task } from "@/domain/task";
 
 /**
  * Gerencia o estado de abertura/fechamento e o item selecionado dos modais
- * da tela do dia (horário final, criação/edição de tarefa e registro manual de tempo).
+ * da tela do dia (horário final, criação/edição de tarefa, registro manual de
+ * tempo e confirmação de exclusão).
  */
 export function useDayModals(tasks: readonly Task[]) {
   // Modal de seleção do horário limite manual (`manualEndTime`).
@@ -24,6 +25,9 @@ export function useDayModals(tasks: readonly Task[]) {
   const [selectedTaskForLog, setSelectedTaskForLog] = useState<Task | null>(
     null,
   );
+
+  // Tarefa selecionada para confirmação de exclusão (`null` = modal fechado).
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
 
   // --- Controles do modal de horário final ---
   const handleEditEndTime = useCallback(() => {
@@ -73,6 +77,21 @@ export function useDayModals(tasks: readonly Task[]) {
     setSelectedTaskForLog(null);
   }, []);
 
+  // --- Controles do modal de confirmação de exclusão ---
+  const handleOpenDeleteModal = useCallback(
+    (id: string) => {
+      const target = tasks.find((t) => t.id === id);
+      if (target) {
+        setTaskToDelete(target);
+      }
+    },
+    [tasks],
+  );
+
+  const handleCloseDeleteModal = useCallback(() => {
+    setTaskToDelete(null);
+  }, []);
+
   return {
     isEndTimePickerModalVisible,
     handleEditEndTime,
@@ -86,5 +105,8 @@ export function useDayModals(tasks: readonly Task[]) {
     selectedTaskForLog,
     handleOpenExecutionModal,
     handleCloseExecutionModal,
+    taskToDelete,
+    handleOpenDeleteModal,
+    handleCloseDeleteModal,
   };
 }

@@ -63,6 +63,9 @@ export function useDayController(selectedDate: string) {
     selectedTaskForLog,
     handleOpenExecutionModal,
     handleCloseExecutionModal,
+    taskToDelete,
+    handleOpenDeleteModal,
+    handleCloseDeleteModal,
   } = useDayModals(tasks);
 
   // 1. CARREGAMENTO INICIAL DO DIA VIA `taskService`
@@ -182,20 +185,31 @@ export function useDayController(selectedDate: string) {
     handleCloseTaskModal();
   };
 
-  const handleDeleteTask = async (id: string) => {
-    const updatedTasks = tasks.filter((task) => task.id !== id);
-    const { shouldClearFirstTaskTime } = await deleteDayTask(
-      selectedDate,
-      id,
-      updatedTasks.length,
-    );
+  const handleDeleteTask = useCallback(
+    async (id: string) => {
+      const updatedTasks = tasks.filter((task) => task.id !== id);
+      const { shouldClearFirstTaskTime } = await deleteDayTask(
+        selectedDate,
+        id,
+        updatedTasks.length,
+      );
 
-    setTasks(updatedTasks);
+      setTasks(updatedTasks);
 
-    if (shouldClearFirstTaskTime) {
-      setFirstTaskTime(null);
-    }
-  };
+      if (shouldClearFirstTaskTime) {
+        setFirstTaskTime(null);
+      }
+    },
+    [tasks, selectedDate],
+  );
+
+  const handleConfirmDeleteTask = useCallback(async () => {
+    if (!taskToDelete) return;
+
+    const targetId = taskToDelete.id;
+    handleCloseDeleteModal();
+    await handleDeleteTask(targetId);
+  }, [taskToDelete, handleCloseDeleteModal, handleDeleteTask]);
 
   const handleSaveExecutionTime = async (addedMinutes: number) => {
     if (!selectedTaskForLog) return;
@@ -239,6 +253,10 @@ export function useDayController(selectedDate: string) {
     editingTask,
     isLoading,
     handleDeleteTask,
+    taskToDelete,
+    handleOpenDeleteModal,
+    handleCloseDeleteModal,
+    handleConfirmDeleteTask,
     handleEditEndTime,
     handleSaveEndTime,
     handleCloseEndTimeModal,

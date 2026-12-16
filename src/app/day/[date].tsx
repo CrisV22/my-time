@@ -14,6 +14,7 @@ import { TaskModal } from "@/components/TaskModal/TaskModal";
 import { TimePrecisionCard } from "@/components/TimePrecisionCard/TimePrecisionCard";
 
 // Utilitários e Constantes
+import { ConfirmDeleteModal } from "@/components/ConfirmDeleteModal/ConfirmDeleteModal";
 import { DayTimelineCard } from "@/components/DayTimelineCard/DayTimelineCard";
 import { TaskEmptyState } from "@/components/TaskEmptyState/TaskEmptyState";
 import { COLORS } from "@/constants/colors";
@@ -38,6 +39,7 @@ export default function DayScreen() {
     editingTask,
     isExecutionModalVisible,
     selectedTaskForLog,
+    taskToDelete,
     totalEstimatedMinutes,
     totalExecutedMinutes,
     totalOverdueMinutes,
@@ -50,7 +52,9 @@ export default function DayScreen() {
     handleAddTask,
     handleUpdateTask,
     handleTogglePlay,
-    handleDeleteTask,
+    handleOpenDeleteModal,
+    handleCloseDeleteModal,
+    handleConfirmDeleteTask,
     handleOpenExecutionModal,
     handleCloseExecutionModal,
     handleSaveExecutionTime,
@@ -105,7 +109,7 @@ export default function DayScreen() {
               task={task}
               onTogglePlay={handleTogglePlay}
               onEdit={handleOpenEditTaskModal}
-              onDelete={handleDeleteTask}
+              onDelete={handleOpenDeleteModal}
               onAddTime={handleOpenExecutionModal}
             />
           ))
@@ -138,6 +142,14 @@ export default function DayScreen() {
         currentExecutedMinutes={selectedTaskForLog?.executedMinutes}
         onClose={handleCloseExecutionModal}
         onSave={handleSaveExecutionTime}
+      />
+
+      {/* Modal de Confirmação de Exclusão */}
+      <ConfirmDeleteModal
+        visible={Boolean(taskToDelete)}
+        taskTitle={taskToDelete?.title}
+        onCancel={handleCloseDeleteModal}
+        onConfirm={handleConfirmDeleteTask}
       />
     </SafeAreaView>
   );

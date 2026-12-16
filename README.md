@@ -26,7 +26,9 @@ A arquitetura do projeto é organizada em camadas bem definidas para evitar acop
 src/ — Raiz do código-fonte da aplicação
 ├── domain/ — Camada de domínio: modelos, tipos, constantes e cálculos puros sem dependência de React ou banco
 │   ├── task.ts — Define os tipos e constantes do domínio de tarefas (como Task e TASK_STATUS)
-│   └── timelineCalculator.ts — Funções puras para cálculos da linha do tempo, horário inicial e previsão de término
+│   └── taskMapper.ts
+│   └── taskTimer.ts
+│   └── timelineCalculator.ts
 ├── services/ — Camada de serviços: orquestração de casos de uso e ponte entre domínio e persistência
 │   ├── taskService.ts — Casos de uso da sessão do dia, CRUD/atualizações de tarefas e contrato TaskPersistencePort
 │   └── __tests__/ — Suítes de teste da camada de serviços
@@ -41,8 +43,12 @@ src/ — Raiz do código-fonte da aplicação
 │       ├── renderTimerHook.tsx — Helper dedicado para montar o useTaskTimer com estado local de Task[] nos testes
 │       ├── useDayController.test.tsx — Testes de integração do hook coordenador mockando taskService e useTaskTimer
 │       └── useTaskTimer.test.tsx — Testes isolados do comportamento do cronômetro via renderTimerHook.tsx
-└── test-utils/ — Utilitários compartilhados de teste para evitar duplicação de setup e dados fictícios
-    └── taskFactory.ts — Fábrica padronizada de objetos Task com valores padrão e overrides flexíveis
+├── test-utils/ — Utilitários compartilhados de teste para evitar duplicação de setup e dados fictícios
+│   └── taskFactory.ts — Fábrica padronizada de objetos Task com valores padrão e overrides flexíveis
+└── utils/
+    ├── dateUtils.ts
+    ├── numerUtils.ts
+    └── timeUtils.ts
 
 # Contexto do Projeto e Diretrizes de Trabalho
 
