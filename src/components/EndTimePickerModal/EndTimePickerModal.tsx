@@ -1,9 +1,11 @@
 // src/components/EndTimePickerModal/EndTimePickerModal.tsx
-import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
-import { Modal, Text, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Modal, Pressable, Text, TouchableOpacity, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { TimerPicker } from "react-native-timer-picker";
 
 import { COLORS } from "@/constants/colors";
+import { sanitizeNonNegativeInt } from "@/utils/numberUtils";
 import { styles } from "./EndTimePickerModal.styles";
 
 interface EndTimePickerModalProps {
@@ -13,15 +15,23 @@ interface EndTimePickerModalProps {
   onSave: (newTime: string) => void;
 }
 
-// Função auxiliar para extrair horas e minutos com fallback seguro
+const HOURS_COUNT = 24;
+const MINUTES_COUNT = 60;
+
 const parseTimeString = (timeStr: string) => {
-  if (!timeStr) return { hours: 22, minutes: 0 };
-  const [h, m] = timeStr.split(":").map(Number);
+  if (!timeStr || typeof timeStr !== "string") {
+    return { hours: 22, minutes: 0 };
+  }
+  const [rawH, rawM] = timeStr.split(":");
+  const h = sanitizeNonNegativeInt(rawH);
+  const m = sanitizeNonNegativeInt(rawM);
   return {
-    hours: !Number.isNaN(h) ? h : 22,
-    minutes: !Number.isNaN(m) ? m : 0,
+    hours: h < HOURS_COUNT ? h : 22,
+    minutes: m < MINUTES_COUNT ? m : 0,
   };
 };
+
+const formatTwoDigits = (value: number) => String(value).padStart(2, "0");
 
 export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
   visible,
@@ -29,15 +39,14 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
   onClose,
   onSave,
 }) => {
-  // Inicialização dinâmica baseada na prop recebida
-  const [hours, setHours] = useState(
-    () => parseTimeString(currentEndTime).hours,
-  );
-  const [minutes, setMinutes] = useState(
-    () => parseTimeString(currentEndTime).minutes,
+  const initialTime = useMemo(
+    () => parseTimeString(currentEndTime),
+    [currentEndTime],
   );
 
-  // Re-sincroniza sempre que o modal abre ou a prop muda
+  const [hours, setHours] = useState(() => initialTime.hours);
+  const [minutes, setMinutes] = useState(() => initialTime.minutes);
+
   useEffect(() => {
     if (visible) {
       const parsed = parseTimeString(currentEndTime);
@@ -46,20 +55,20 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
     }
   }, [visible, currentEndTime]);
 
-  const changeHours = (delta: number) => {
-    setHours((prev) => (prev + delta + 24) % 24);
-  };
+  const handleDurationChange = useCallback(
+    (duration: { hours: number; minutes: number; seconds: number }) => {
+      setHours(duration.hours);
+      setMinutes(duration.minutes);
+    },
+    [],
+  );
 
-  const changeMinutes = (delta: number) => {
-    setMinutes((prev) => (prev + delta + 60) % 60);
-  };
-
-  const handleSave = () => {
-    const formattedH = String(hours).padStart(2, "0");
-    const formattedM = String(minutes).padStart(2, "0");
+  const handleSave = useCallback(() => {
+    const formattedH = formatTwoDigits(hours);
+    const formattedM = formatTwoDigits(minutes);
     onSave(`${formattedH}:${formattedM}`);
     onClose();
-  };
+  }, [hours, minutes, onSave, onClose]);
 
   return (
     <Modal
@@ -68,73 +77,45 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <TouchableOpacity
-        style={styles.overlay}
-        activeOpacity={1}
-        onPress={onClose}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={styles.modalContent}
-          onPress={(e) => e.stopPropagation()}
-        >
+      <GestureHandlerRootView style={styles.overlay}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <View style={styles.modalContent}>
           <Text style={styles.title}>Horário de Encerramento</Text>
           <Text style={styles.subtitle}>
-            Defina até que horas pretende trabalhar/estudar hoje.
+            Role para escolher horas e minutos.
           </Text>
 
-          {/* Seletor de Horas e Minutos */}
           <View style={styles.pickerContainer}>
-            {/* Coluna Horas */}
-            <View style={styles.column}>
-              <TouchableOpacity
-                onPress={() => changeHours(1)}
-                style={styles.arrowButton}
-              >
-                <Ionicons name="chevron-up" size={22} color={COLORS.blue} />
-              </TouchableOpacity>
-
-              <View style={styles.timeBox}>
-                <Text style={styles.timeText}>
-                  {String(hours).padStart(2, "0")}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                onPress={() => changeHours(-1)}
-                style={styles.arrowButton}
-              >
-                <Ionicons name="chevron-down" size={22} color={COLORS.blue} />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.colon}>:</Text>
-
-            {/* Coluna Minutos */}
-            <View style={styles.column}>
-              <TouchableOpacity
-                onPress={() => changeMinutes(15)}
-                style={styles.arrowButton}
-              >
-                <Ionicons name="chevron-up" size={22} color={COLORS.blue} />
-              </TouchableOpacity>
-
-              <View style={styles.timeBox}>
-                <Text style={styles.timeText}>
-                  {String(minutes).padStart(2, "0")}
-                </Text>
-              </View>
-
-              <TouchableOpacity
-                onPress={() => changeMinutes(-15)}
-                style={styles.arrowButton}
-              >
-                <Ionicons name="chevron-down" size={22} color={COLORS.blue} />
-              </TouchableOpacity>
-            </View>
+            {visible ? (
+              <TimerPicker
+                key="end-time-picker-active"
+                hideSeconds
+                minuteInterval={1}
+                initialValue={initialTime}
+                onDurationChange={handleDurationChange}
+                padWithNItems={1}
+                hourLabel="h"
+                minuteLabel="min"
+                styles={{
+                  backgroundColor: COLORS.white,
+                  pickerItem: {
+                    fontSize: 22,
+                    fontWeight: "bold",
+                    color: COLORS.textDark,
+                  },
+                  pickerLabel: {
+                    fontSize: 13,
+                    color: COLORS.textMuted,
+                  },
+                  pickerContainer: {
+                    alignItems: "center",
+                    justifyContent: "center",
+                  },
+                }}
+              />
+            ) : null}
           </View>
 
-          {/* Botões de Ação */}
           <View style={styles.actionsRow}>
             <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
               <Text style={styles.cancelButtonText}>Fechar</Text>
@@ -144,8 +125,8 @@ export const EndTimePickerModal: React.FC<EndTimePickerModalProps> = ({
               <Text style={styles.saveButtonText}>Salvar</Text>
             </TouchableOpacity>
           </View>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </GestureHandlerRootView>
     </Modal>
   );
 };
