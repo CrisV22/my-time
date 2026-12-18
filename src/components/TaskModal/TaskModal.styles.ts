@@ -1,4 +1,4 @@
-import { COLORS } from "@/constants/colors";
+// src/components/TaskModal/TaskModal.styles.ts
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
@@ -7,21 +7,12 @@ export const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.35)",
     justifyContent: "flex-end",
   },
-  bottomSheet: {
-    backgroundColor: COLORS.cardBg,
+  container: {
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 12,
+    padding: 20,
     paddingBottom: 32,
-  },
-  handleBar: {
-    width: 40,
-    height: 4,
-    backgroundColor: COLORS.border,
-    borderRadius: 2,
-    alignSelf: "center",
-    marginBottom: 12,
   },
   header: {
     flexDirection: "row",
@@ -29,111 +20,124 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 16,
   },
-  modalTitle: {
+  headerTitle: {
     fontSize: 20,
-    fontWeight: "bold",
-    color: COLORS.textDark,
+    fontWeight: "700",
+    color: "#0F172A",
   },
   closeButton: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.white,
-    justifyContent: "center",
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
+    justifyContent: "center",
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "600",
-    color: COLORS.textDark,
+    color: "#1E293B",
     marginBottom: 8,
-    marginTop: 12,
+    marginTop: 8,
   },
   input: {
-    backgroundColor: "#F8FAFC",
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
-    paddingHorizontal: 16,
+    borderColor: "#E2E8F0",
+    borderRadius: 12,
+    paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 14,
-    color: COLORS.textDark,
-  },
-  stepperContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  stepButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: "#F1F5F9",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  timeDisplay: {
-    flex: 1,
-    height: 48,
+    fontSize: 15,
+    color: "#0F172A",
     backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 14,
+    marginBottom: 12,
+  },
+
+  // Seletor H:M:S
+  columnsHeader: {
     flexDirection: "row",
+    justifyContent: "space-around",
+    marginBottom: 4,
+  },
+  columnLabel: {
+    fontSize: 12,
+    color: "#64748B",
+    width: 80,
+    textAlign: "center",
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
     justifyContent: "center",
+    marginVertical: 8,
+  },
+  timeColumn: {
+    alignItems: "center",
+    width: 80,
+  },
+  arrowButton: {
+    padding: 6,
+  },
+  timeValueBox: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    minWidth: 64,
     alignItems: "center",
   },
-  timeInputText: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: COLORS.textDark,
-    textAlign: "right",
-    paddingRight: 4,
+  timeValueText: {
+    fontSize: 28,
+    fontWeight: "700",
+    color: "#1E293B",
   },
-  minLabel: {
-    fontSize: 14,
-    color: COLORS.textMuted,
-    marginTop: 2,
+  colon: {
+    fontSize: 26,
+    fontWeight: "700",
+    color: "#1E293B",
+    marginHorizontal: 4,
+    marginBottom: 4,
   },
-  presetRow: {
+
+  // Chips de preset
+  presetsRow: {
     flexDirection: "row",
-    gap: 10,
-    marginTop: 12,
+    justifyContent: "space-between",
+    marginVertical: 14,
+    gap: 8,
   },
-  chip: {
+  presetChip: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: "#F8FAFC",
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderRadius: 999,
+    backgroundColor: "#F1F5F9",
     alignItems: "center",
   },
-  chipActive: {
-    backgroundColor: COLORS.blue,
-    borderColor: COLORS.blue,
+  presetChipActive: {
+    backgroundColor: "#4A7C9B",
   },
-  chipText: {
-    fontSize: 14,
+  presetChipText: {
+    fontSize: 13,
     fontWeight: "600",
-    color: COLORS.textDark,
+    color: "#475569",
   },
-  chipTextActive: {
-    color: COLORS.white,
+  presetChipTextActive: {
+    color: "#FFFFFF",
   },
+
+  // Botão salvar
   saveButton: {
-    backgroundColor: COLORS.blue,
+    backgroundColor: "#5B8FB9",
     borderRadius: 14,
-    paddingVertical: 14,
+    paddingVertical: 16,
     alignItems: "center",
-    marginTop: 24,
+    marginTop: 8,
   },
   saveButtonDisabled: {
     opacity: 0.5,
   },
-  saveText: {
-    color: COLORS.white,
+  saveButtonText: {
+    color: "#FFFFFF",
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "700",
   },
 });

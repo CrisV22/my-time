@@ -1,4 +1,5 @@
 // src/app/_layout.tsx
+import * as Notifications from "expo-notifications";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
@@ -13,6 +14,16 @@ configureCalendarLocale();
 
 SplashScreen.preventAutoHideAsync();
 
+// Permite que a notificação apareça mesmo com o app em primeiro plano
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,   // Substitui shouldShowAlert
+    shouldShowList: true,     // Substitui shouldShowAlert
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [isDbReady, setIsDbReady] = useState(false);
@@ -22,6 +33,13 @@ export default function RootLayout() {
       try {
         // Inicializa o banco de dados SQLite e cria as tabelas
         await getDatabase();
+
+        // Solicita permissão de notificações uma única vez
+        const { status } = await Notifications.getPermissionsAsync();
+        if (status !== "granted") {
+          await Notifications.requestPermissionsAsync();
+        }
+
         setIsDbReady(true);
       } catch (error) {
         console.error("Erro ao inicializar o banco de dados:", error);

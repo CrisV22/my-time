@@ -6,14 +6,17 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { COLORS } from "@/constants/colors";
 import { styles } from "./TaskCard.styles";
 
+// src/components/TaskCard/TaskCard.tsx (apenas a interface/type e props relevantes)
 export interface Task {
   id: string;
   title: string;
+  estimatedMinutes: number;
   executedMinutes: number;
   executedSeconds: number;
-  estimatedMinutes: number;
-  isRunning?: boolean;
+  durationSeconds: number;
+  remainingSeconds: number;
   notes?: string;
+  isRunning: boolean;
   startedAt?: number | null;
 }
 

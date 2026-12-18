@@ -1,64 +1,58 @@
 // src/components/TaskModal/TaskModal.tsx
-import { COLORS } from "@/constants/colors";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import {
-  Modal,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  TouchableWithoutFeedback,
-  View,
-} from "react-native";
+import { Modal, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { styles } from "./TaskModal.styles";
 
 interface TaskModalProps {
   visible: boolean;
   onClose: () => void;
   onSave: (title: string, estimatedMinutes: number, notes?: string) => void;
-  initialTitle?: string;
-  initialMinutes?: number;
-  initialNotes?: string;
 }
 
-const PRESET_MINUTES = [15, 30, 45, 60];
+const PRESETS = [
+  { label: "00:10", minutes: 10 },
+  { label: "00:15", minutes: 15 },
+  { label: "00:30", minutes: 30 },
+];
 
 export const TaskModal: React.FC<TaskModalProps> = ({
   visible,
   onClose,
   onSave,
-  initialTitle = "",
-  initialMinutes = 30,
-  initialNotes = "",
 }) => {
-  const [title, setTitle] = useState(initialTitle);
-  const [minutes, setMinutes] = useState(initialMinutes);
-  const [notes, setNotes] = useState(initialNotes);
+  const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [hours, setHours] = useState(0);
+  const [minutes, setMinutes] = useState(30);
 
   useEffect(() => {
     if (visible) {
-      setTitle(initialTitle);
-      setMinutes(initialMinutes || 30);
-      setNotes(initialNotes || "");
+      setTitle("");
+      setNotes("");
+      setHours(0);
+      setMinutes(30);
     }
-  }, [visible, initialTitle, initialMinutes, initialNotes]);
+  }, [visible]);
 
-  // Funções de incremento / decremento (+ / - 5 min)
-  const handleDecrement = () => {
-    setMinutes((prev) => Math.max(5, prev - 5));
-  };
+  const totalMinutes = hours * 60 + minutes;
 
-  const handleIncrement = () => {
-    setMinutes((prev) => prev + 5);
+  const changeHour = (delta: number) =>
+    setHours((prev) => Math.min(99, Math.max(0, prev + delta)));
+  const changeMinute = (delta: number) =>
+    setMinutes((prev) => (prev + delta + 60) % 60);
+
+  const applyPreset = (mins: number) => {
+    setHours(Math.floor(mins / 60));
+    setMinutes(mins % 60);
   };
 
   const handleSave = () => {
-    if (!title.trim() || minutes <= 0) return;
-    onSave(title.trim(), minutes, notes.trim());
+    if (!title.trim() || totalMinutes <= 0) return;
+    onSave(title.trim(), totalMinutes, notes.trim() || undefined);
     onClose();
   };
-
-  const isEditing = Boolean(initialTitle);
 
   return (
     <Modal
@@ -67,113 +61,123 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.overlay}>
-          <TouchableWithoutFeedback>
-            <View style={styles.bottomSheet}>
-              {/* Tracinho visual superior */}
-              <View style={styles.handleBar} />
+      <View style={styles.overlay}>
+        <View style={styles.container}>
+          {/* Header */}
+          <View style={styles.header}>
+            <Text style={styles.headerTitle}>Nova tarefa</Text>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <Ionicons name="close" size={20} color="#1E293B" />
+            </TouchableOpacity>
+          </View>
 
-              {/* Cabeçalho */}
-              <View style={styles.header}>
-                <Text style={styles.modalTitle}>
-                  {isEditing ? "Editar tarefa" : "Nova tarefa"}
-                </Text>
-                <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-                  <Ionicons name="close" size={18} color={COLORS.textDark} />
-                </TouchableOpacity>
-              </View>
+          {/* Nome */}
+          <Text style={styles.label}>Nome</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Ex: Estudar para a prova"
+            placeholderTextColor="#94A3B8"
+            value={title}
+            onChangeText={setTitle}
+          />
 
-              {/* 1. Nome */}
-              <Text style={styles.label}>Nome</Text>
-              <TextInput
-                style={styles.input}
-                value={title}
-                onChangeText={setTitle}
-                placeholder="Ex: Estudar para a prova"
-                placeholderTextColor={COLORS.labelMuted}
-              />
+          {/* Tempo estimado (apenas Horas : Minutos) */}
+          <Text style={styles.label}>Tempo estimado</Text>
 
-              {/* 2. Tempo estimado com botões - e + */}
-              <Text style={styles.label}>Tempo estimado</Text>
-              <View style={styles.stepperContainer}>
+          <View style={styles.columnsHeader}>
+            <Text style={styles.columnLabel}>Horas</Text>
+            <Text style={styles.columnLabel}>Minutos</Text>
+          </View>
+
+          <View style={styles.pickerRow}>
+            <TimeColumn
+              value={hours}
+              onUp={() => changeHour(1)}
+              onDown={() => changeHour(-1)}
+            />
+            <Text style={styles.colon}>:</Text>
+            <TimeColumn
+              value={minutes}
+              onUp={() => changeMinute(1)}
+              onDown={() => changeMinute(-1)}
+            />
+          </View>
+
+          {/* Presets */}
+          <View style={styles.presetsRow}>
+            {PRESETS.map((p) => {
+              const active = totalMinutes === p.minutes;
+              return (
                 <TouchableOpacity
-                  style={styles.stepButton}
-                  onPress={handleDecrement}
+                  key={p.minutes}
+                  onPress={() => applyPreset(p.minutes)}
+                  style={[
+                    styles.presetChip,
+                    active && styles.presetChipActive,
+                  ]}
                 >
-                  <Ionicons name="remove" size={20} color={COLORS.blue} />
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      active && styles.presetChipTextActive,
+                    ]}
+                  >
+                    {p.label}
+                  </Text>
                 </TouchableOpacity>
+              );
+            })}
+          </View>
 
-                <View style={styles.timeDisplay}>
-                  <TextInput
-                    style={styles.timeInputText}
-                    value={String(minutes)}
-                    onChangeText={(val) => setMinutes(Number(val) || 0)}
-                    keyboardType="numeric"
-                  />
-                  <Text style={styles.minLabel}>min</Text>
-                </View>
+          {/* Notas */}
+          <Text style={styles.label}>Notas (opcional)</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Detalhes ou lembretes"
+            placeholderTextColor="#94A3B8"
+            value={notes}
+            onChangeText={setNotes}
+          />
 
-                <TouchableOpacity
-                  style={styles.stepButton}
-                  onPress={handleIncrement}
-                >
-                  <Ionicons name="add" size={20} color={COLORS.blue} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Atalhos Rápidos (15, 30, 45, 60) */}
-              <View style={styles.presetRow}>
-                {PRESET_MINUTES.map((m) => {
-                  const isSelected = minutes === m;
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.chip, isSelected && styles.chipActive]}
-                      onPress={() => setMinutes(m)}
-                      activeOpacity={0.7}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          isSelected && styles.chipTextActive,
-                        ]}
-                      >
-                        {m}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* 3. Notas (opcional) */}
-              <Text style={styles.label}>Notas (opcional)</Text>
-              <TextInput
-                style={styles.input}
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Detalhes ou lembretes"
-                placeholderTextColor={COLORS.labelMuted}
-              />
-
-              {/* Botão Principal */}
-              <TouchableOpacity
-                style={[
-                  styles.saveButton,
-                  !title.trim() && styles.saveButtonDisabled,
-                ]}
-                onPress={handleSave}
-                activeOpacity={0.8}
-                disabled={!title.trim()}
-              >
-                <Text style={styles.saveText}>
-                  {isEditing ? "Salvar alterações" : "Adicionar tarefa"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableWithoutFeedback>
+          {/* Botão Salvar */}
+          <TouchableOpacity
+            style={[
+              styles.saveButton,
+              (!title.trim() || totalMinutes <= 0) && styles.saveButtonDisabled,
+            ]}
+            disabled={!title.trim() || totalMinutes <= 0}
+            onPress={handleSave}
+          >
+            <Text style={styles.saveButtonText}>Adicionar tarefa</Text>
+          </TouchableOpacity>
         </View>
-      </TouchableWithoutFeedback>
+      </View>
     </Modal>
   );
 };
+
+const TimeColumn = ({
+  value,
+  onUp,
+  onDown,
+}: {
+  value: number;
+  onUp: () => void;
+  onDown: () => void;
+}) => (
+  <View style={styles.timeColumn}>
+    <TouchableOpacity onPress={onUp} style={styles.arrowButton}>
+      <Ionicons name="chevron-up" size={22} color="#4A7C9B" />
+    </TouchableOpacity>
+
+    <View style={styles.timeValueBox}>
+      <Text style={styles.timeValueText}>
+        {String(value).padStart(2, "0")}
+      </Text>
+    </View>
+
+    <TouchableOpacity onPress={onDown} style={styles.arrowButton}>
+      <Ionicons name="chevron-down" size={22} color="#4A7C9B" />
+    </TouchableOpacity>
+  </View>
+);

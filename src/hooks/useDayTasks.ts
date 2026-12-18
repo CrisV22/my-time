@@ -1,31 +1,41 @@
 // src/hooks/useDayTasks.ts
 import { Task } from "@/components/TaskCard/TaskCard";
 import { TaskEntity, taskRepository } from "@/database/taskRepository";
+import {
+  cancelTimerEndNotification,
+  scheduleTimerEndNotification,
+} from "@/utils/timerNotifications";
 import { addMinutesToTime } from "@/utils/timeUtils";
 import { useEffect, useMemo, useState } from "react";
 
-// Converte do formato do SQLite (TaskEntity) para o formato da Interface (Task)
 const mapEntityToTask = (entity: TaskEntity): Task => {
-  const baseExecutedSeconds = (Number(entity.executed_minutes) || 0) * 60;
+  const durationSeconds = Number(entity.duration_seconds) || 0;
   let isRunning = false;
-  let currentSeconds = baseExecutedSeconds;
+  let remainingSeconds = durationSeconds;
+  let executedSeconds = (Number(entity.executed_minutes) || 0) * 60;
 
-  // Se tem started_at, a tarefa está rodando em background!
   if (entity.started_at) {
     isRunning = true;
-    // O started_at virtual já contém todo o histórico acumulado + tempo de background
-    currentSeconds = Math.max(
-      0,
-      Math.floor((Date.now() - entity.started_at) / 1000),
-    );
+    const elapsed = Math.floor((Date.now() - entity.started_at) / 1000);
+    remainingSeconds = Math.max(0, durationSeconds - elapsed);
+    executedSeconds = durationSeconds - remainingSeconds;
+    if (remainingSeconds <= 0) {
+      isRunning = false;
+    }
+  } else if (entity.remaining_seconds && entity.remaining_seconds > 0) {
+    remainingSeconds = entity.remaining_seconds;
+    executedSeconds = durationSeconds - remainingSeconds;
   }
 
   return {
     id: entity.id,
     title: entity.title,
-    estimatedMinutes: Number(entity.estimated_minutes) || 0,
-    executedMinutes: Math.floor(currentSeconds / 60),
-    executedSeconds: currentSeconds,
+    estimatedMinutes:
+      Number(entity.estimated_minutes) || Math.ceil(durationSeconds / 60),
+    executedMinutes: Math.floor(executedSeconds / 60),
+    executedSeconds,
+    durationSeconds,
+    remainingSeconds,
     notes: "",
     isRunning,
     startedAt: entity.started_at ?? null,
@@ -35,38 +45,38 @@ const mapEntityToTask = (entity: TaskEntity): Task => {
 export function useDayTasks(selectedDate: string) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [manualEndTime, setManualEndTime] = useState("22:00");
-  // const [endTime, setEndTime] = useState("--:--");
   const [isLoading, setIsLoading] = useState(true);
 
   const [isEndTimePickerModalVisible, setIsEndTimePickerModalVisible] =
     useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [isExecutionModalVisible, setIsExecutionModalVisible] = useState(false);
+  const [selectedTaskForLog, setSelectedTaskForLog] = useState<Task | null>(
+    null
+  );
 
   const [firstTaskTime, setFirstTaskTime] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  // Modal de Registro de Execução
-  const [isExecutionModalVisible, setIsExecutionModalVisible] = useState(false);
-  const [selectedTaskForLog, setSelectedTaskForLog] = useState<Task | null>(
-    null,
-  );
-
+  // 1. CARREGAMENTO (AGORA COM init() ANTES DE TUDO)
   useEffect(() => {
     async function loadData() {
       setIsLoading(true);
       try {
-        const loadedEntities =
-          await taskRepository.getTasksByDate(selectedDate);
+        // 🔥 GARANTE A CRIAÇÃO DA TABELA ANTES DE QUALQUER CONSULTA
+        taskRepository.init();
+
+        const loadedEntities = await taskRepository.getTasksByDate(
+          selectedDate
+        );
         const savedEndTime = await taskRepository.getSetting(
           "manualEndTime",
-          "22:00",
+          "22:00"
         );
-
         const mappedTasks = loadedEntities.map(mapEntityToTask);
 
-        // Persiste no SQLite tarefas que continuavam rodando enquanto o app estava fechado
         for (const task of mappedTasks) {
-          if (task.isRunning) {
+          if (task.isRunning || task.remainingSeconds === 0) {
             await taskRepository.saveTask({
               id: task.id,
               date: selectedDate,
@@ -75,11 +85,24 @@ export function useDayTasks(selectedDate: string) {
               executed_minutes: task.executedMinutes,
               overdue_minutes: Math.max(
                 0,
-                task.executedMinutes - task.estimatedMinutes,
+                task.executedMinutes - task.estimatedMinutes
               ),
-              status: "IN_PROGRESS",
-              started_at: task.startedAt,
+              status: task.remainingSeconds <= 0 ? "DONE" : "IN_PROGRESS",
+              started_at: task.isRunning ? task.startedAt : null,
+              duration_seconds: task.durationSeconds,
+              remaining_seconds: task.remainingSeconds,
             });
+          }
+        }
+
+        // Reagenda notificações de tarefas que continuam rodando em background
+        for (const task of mappedTasks) {
+          if (task.isRunning && task.remainingSeconds > 0) {
+            await scheduleTimerEndNotification(
+              task.id,
+              task.title,
+              task.remainingSeconds
+            );
           }
         }
 
@@ -89,7 +112,7 @@ export function useDayTasks(selectedDate: string) {
         if (mappedTasks.length > 0) {
           const savedFirstTime = await taskRepository.getSetting(
             `firstTaskTime_${selectedDate}`,
-            "",
+            ""
           );
           setFirstTaskTime(savedFirstTime || "08:00");
         } else {
@@ -105,7 +128,7 @@ export function useDayTasks(selectedDate: string) {
     loadData();
   }, [selectedDate]);
 
-  // 2. CRONÔMETRO (PLAY / PAUSE)
+  // 2. CRONÔMETRO REGRESSIVO
   useEffect(() => {
     const activeTask = tasks.find((t) => t.isRunning);
     if (!activeTask?.startedAt) return;
@@ -116,37 +139,45 @@ export function useDayTasks(selectedDate: string) {
       setTasks((prevTasks) =>
         prevTasks.map((task) => {
           if (task.isRunning && task.startedAt) {
-            const totalSeconds = Math.max(
-              0,
-              Math.floor((now - task.startedAt) / 1000),
-            );
-            const totalMinutes = Math.floor(totalSeconds / 60);
+            const elapsed = Math.floor((now - task.startedAt) / 1000);
+            const remaining = Math.max(0, task.durationSeconds - elapsed);
+            const executed = task.durationSeconds - remaining;
+            const executedMinutes = Math.floor(executed / 60);
 
-            // Se mudou de minuto, persiste em background no SQLite para não perder caso o app feche
-            if (totalMinutes !== task.executedMinutes) {
+            if (remaining === 0 || executedMinutes !== task.executedMinutes) {
               taskRepository.saveTask({
                 id: task.id,
                 date: selectedDate,
                 title: task.title,
                 estimated_minutes: task.estimatedMinutes,
-                executed_minutes: totalMinutes,
+                executed_minutes: executedMinutes,
                 overdue_minutes: Math.max(
                   0,
-                  totalMinutes - task.estimatedMinutes,
+                  executedMinutes - task.estimatedMinutes
                 ),
-                status: "IN_PROGRESS",
-                started_at: task.startedAt,
+                status: remaining === 0 ? "DONE" : "IN_PROGRESS",
+                started_at: remaining === 0 ? null : task.startedAt,
+                duration_seconds: task.durationSeconds,
+                remaining_seconds: remaining,
               });
+            }
+
+            // Se o tempo acabou, cancela a notificação agendada (evita duplicidade)
+            if (remaining === 0) {
+              cancelTimerEndNotification(task.id);
             }
 
             return {
               ...task,
-              executedSeconds: totalSeconds,
-              executedMinutes: totalMinutes,
+              executedSeconds: executed,
+              executedMinutes,
+              remainingSeconds: remaining,
+              isRunning: remaining > 0,
+              startedAt: remaining > 0 ? task.startedAt : null,
             };
           }
           return task;
-        }),
+        })
       );
     }, 1000);
 
@@ -160,13 +191,12 @@ export function useDayTasks(selectedDate: string) {
   // 3. CÁLCULOS DA LINHA DO TEMPO
   const totalEstimatedMinutes = tasks.reduce(
     (acc, t) => acc + (t.estimatedMinutes || 0),
-    0,
+    0
   );
   const totalExecutedMinutes = tasks.reduce(
     (acc, t) => acc + (t.executedMinutes || 0),
-    0,
+    0
   );
-
   const totalOverdueMinutes = tasks.reduce((acc, t) => {
     const overdue = (t.executedMinutes || 0) - (t.estimatedMinutes || 0);
     return acc + Math.max(0, overdue);
@@ -174,29 +204,26 @@ export function useDayTasks(selectedDate: string) {
 
   const timelineBaseMinutes = Math.max(
     totalEstimatedMinutes,
-    totalExecutedMinutes,
+    totalExecutedMinutes
   );
-
   const executedPercentage =
     timelineBaseMinutes > 0
       ? Math.min(100, (totalExecutedMinutes / timelineBaseMinutes) * 100)
       : 0;
-
   const overduePercentage =
     timelineBaseMinutes > 0
       ? Math.min(100, (totalOverdueMinutes / timelineBaseMinutes) * 100)
       : 0;
-
   const remainingMinutes = Math.max(
     0,
-    totalEstimatedMinutes - totalExecutedMinutes,
+    totalEstimatedMinutes - totalExecutedMinutes
   );
   const remainingPercentage =
     timelineBaseMinutes > 0
       ? (remainingMinutes / timelineBaseMinutes) * 100
       : 0;
 
-  // 4. AÇÕES E HANDLERS PERSISTIDOS
+  // 4. AÇÕES E HANDLERS
 
   const handleSaveEndTime = async (newTime: string) => {
     setManualEndTime(newTime);
@@ -207,28 +234,33 @@ export function useDayTasks(selectedDate: string) {
   const handleAddTask = async (
     title: string,
     estimatedMinutes: number,
-    notes?: string,
+    notes?: string
   ) => {
-    // Se for a primeira tarefa criada no dia, define o horário inicial do dia
+    taskRepository.init(); // Garante tabela antes de salvar
+
     if (tasks.length === 0) {
       const now = new Date();
-      const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(
+        now.getMinutes()
+      ).padStart(2, "0")}`;
       setFirstTaskTime(currentHHMM);
-
-      // Persiste a hora exata da 1ª tarefa vinculada a essa data
       await taskRepository.saveSetting(
         `firstTaskTime_${selectedDate}`,
-        currentHHMM,
+        currentHHMM
       );
     }
 
     const taskId = Date.now().toString();
+    const durationSeconds = estimatedMinutes * 60;
+
     const newTask: Task = {
       id: taskId,
       title,
       estimatedMinutes,
       executedMinutes: 0,
       executedSeconds: 0,
+      durationSeconds,
+      remainingSeconds: durationSeconds,
       notes,
       isRunning: false,
     };
@@ -241,6 +273,8 @@ export function useDayTasks(selectedDate: string) {
       executed_minutes: 0,
       overdue_minutes: 0,
       status: "PENDING",
+      duration_seconds: durationSeconds,
+      remaining_seconds: durationSeconds,
     });
 
     setTasks((prev) => [...prev, newTask]);
@@ -250,13 +284,25 @@ export function useDayTasks(selectedDate: string) {
   const handleUpdateTask = async (
     title: string,
     estimatedMinutes: number,
-    notes?: string,
+    notes?: string
   ) => {
     if (!editingTask) return;
 
-    const updatedTask = { ...editingTask, title, estimatedMinutes, notes };
+    const durationSeconds = estimatedMinutes * 60;
+    const newRemainingSeconds = Math.max(
+      0,
+      durationSeconds - editingTask.executedSeconds
+    );
 
-    // Atualiza no SQLite
+    const updatedTask: Task = {
+      ...editingTask,
+      title,
+      estimatedMinutes,
+      durationSeconds,
+      remainingSeconds: newRemainingSeconds,
+      notes,
+    };
+
     await taskRepository.saveTask({
       id: editingTask.id,
       date: selectedDate,
@@ -265,67 +311,85 @@ export function useDayTasks(selectedDate: string) {
       executed_minutes: editingTask.executedMinutes,
       overdue_minutes: Math.max(
         0,
-        editingTask.executedMinutes - estimatedMinutes,
+        editingTask.executedMinutes - estimatedMinutes
       ),
       status: "PENDING",
+      started_at: editingTask.startedAt,
+      duration_seconds: durationSeconds,
+      remaining_seconds: newRemainingSeconds,
     });
 
+    // Se a tarefa editada estiver rodando, reagenda a notificação com o novo restante
+    if (editingTask.isRunning && newRemainingSeconds > 0) {
+      await scheduleTimerEndNotification(
+        editingTask.id,
+        title,
+        newRemainingSeconds
+      );
+    } else if (editingTask.isRunning && newRemainingSeconds === 0) {
+      await cancelTimerEndNotification(editingTask.id);
+    }
+
     setTasks((prev) =>
-      prev.map((t) => (t.id === editingTask.id ? updatedTask : t)),
+      prev.map((t) => (t.id === editingTask.id ? updatedTask : t))
     );
     handleCloseTaskModal();
   };
 
   const handleDeleteTask = async (id: string) => {
-    // 1. Remove a tarefa do SQLite
+    await cancelTimerEndNotification(id);
     await taskRepository.deleteTask(id);
-
-    // 2. Calcula a nova lista a partir do estado atual
     const updatedTasks = tasks.filter((task) => task.id !== id);
-
-    // 3. Atualiza o estado da lista
     setTasks(updatedTasks);
-
-    // 4. Se apagou todas, limpa o horário inicial na memória e no banco
     if (updatedTasks.length === 0) {
       setFirstTaskTime(null);
       await taskRepository.saveSetting(`firstTaskTime_${selectedDate}`, "");
     }
   };
 
-  const handleSaveExecutionTime = async (addedMinutes: number) => {
-    if (!selectedTaskForLog) return;
+  const handleStartTimer = async (taskId: string, durationSeconds: number) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (!targetTask) return;
 
-    const newExecutedMinutes =
-      selectedTaskForLog.executedMinutes + addedMinutes;
+    const now = Date.now();
+    const updatedTask: Task = {
+      ...targetTask,
+      isRunning: true,
+      startedAt: now,
+      durationSeconds,
+      remainingSeconds: durationSeconds,
+      executedSeconds: 0,
+      executedMinutes: 0,
+      estimatedMinutes: Math.ceil(durationSeconds / 60),
+    };
 
-    await taskRepository.saveTask({
-      id: selectedTaskForLog.id,
-      date: selectedDate,
-      title: selectedTaskForLog.title,
-      estimated_minutes: selectedTaskForLog.estimatedMinutes,
-      executed_minutes: newExecutedMinutes,
-      overdue_minutes: Math.max(
-        0,
-        newExecutedMinutes - selectedTaskForLog.estimatedMinutes,
-      ),
-      status: "IN_PROGRESS",
-    });
-
-    setTasks((prevTasks) =>
-      prevTasks.map((t) => {
-        if (t.id === selectedTaskForLog.id) {
-          return {
-            ...t,
-            executedMinutes: newExecutedMinutes,
-            executedSeconds: newExecutedMinutes * 60,
-          };
-        }
-        return t;
-      }),
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === taskId
+          ? updatedTask
+          : { ...t, isRunning: false, startedAt: null }
+      )
     );
 
-    handleCloseExecutionModal();
+    await taskRepository.saveTask({
+      id: updatedTask.id,
+      date: selectedDate,
+      title: updatedTask.title,
+      estimated_minutes: updatedTask.estimatedMinutes,
+      executed_minutes: 0,
+      overdue_minutes: 0,
+      status: "IN_PROGRESS",
+      started_at: now,
+      duration_seconds: durationSeconds,
+      remaining_seconds: durationSeconds,
+    });
+
+    // Agenda notificação de término
+    await scheduleTimerEndNotification(
+      taskId,
+      updatedTask.title,
+      durationSeconds
+    );
   };
 
   const handleTogglePlay = async (id: string) => {
@@ -336,12 +400,10 @@ export function useDayTasks(selectedDate: string) {
     const willRun = !targetTask.isRunning;
 
     if (willRun) {
-      // 1. DANDO PLAY:
-      // Calcula quantos milissegundos a tarefa já acumulou anteriormente
-      const alreadyExecutedMs = targetTask.executedMinutes * 60 * 1000;
-
-      // O timestamp virtual recua no tempo para cobrir os minutos já executados
-      const virtualStartedAt = now - alreadyExecutedMs;
+      const remaining =
+        targetTask.remainingSeconds || targetTask.durationSeconds;
+      const virtualStartedAt =
+        now - (targetTask.durationSeconds - remaining) * 1000;
 
       const updatedTask: Task = {
         ...targetTask,
@@ -349,16 +411,14 @@ export function useDayTasks(selectedDate: string) {
         startedAt: virtualStartedAt,
       };
 
-      // Atualiza o estado: ativa a tarefa atual e pausa qualquer outra que estivesse rodando
       setTasks((prev) =>
         prev.map((t) =>
           t.id === id
             ? updatedTask
-            : { ...t, isRunning: false, startedAt: null },
-        ),
+            : { ...t, isRunning: false, startedAt: null }
+        )
       );
 
-      // Salva o virtualStartedAt no SQLite
       await taskRepository.saveTask({
         id: updatedTask.id,
         date: selectedDate,
@@ -367,43 +427,111 @@ export function useDayTasks(selectedDate: string) {
         executed_minutes: updatedTask.executedMinutes,
         overdue_minutes: Math.max(
           0,
-          updatedTask.executedMinutes - updatedTask.estimatedMinutes,
+          updatedTask.executedMinutes - updatedTask.estimatedMinutes
         ),
         status: "IN_PROGRESS",
         started_at: virtualStartedAt,
+        duration_seconds: updatedTask.durationSeconds,
+        remaining_seconds: remaining,
       });
+
+      // Reagenda notificação com o tempo restante
+      await scheduleTimerEndNotification(id, updatedTask.title, remaining);
     } else {
-      // 2. DANDO PAUSE:
-      // Calcula o tempo total exato acumulado com base no relógio do sistema
-      const elapsedMs = targetTask.startedAt ? now - targetTask.startedAt : 0;
-      const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-      const finalExecutedMinutes = Math.floor(totalSeconds / 60);
+      const elapsed = targetTask.startedAt
+        ? Math.floor((now - targetTask.startedAt) / 1000)
+        : 0;
+      const remaining = Math.max(0, targetTask.durationSeconds - elapsed);
+      const executed = targetTask.durationSeconds - remaining;
 
       const updatedTask: Task = {
         ...targetTask,
         isRunning: false,
         startedAt: null,
-        executedMinutes: finalExecutedMinutes,
-        executedSeconds: totalSeconds,
+        remainingSeconds: remaining,
+        executedSeconds: executed,
+        executedMinutes: Math.floor(executed / 60),
       };
 
       setTasks((prev) => prev.map((t) => (t.id === id ? updatedTask : t)));
 
-      // Salva os minutos consolidados no SQLite e zera o started_at
       await taskRepository.saveTask({
         id: updatedTask.id,
         date: selectedDate,
         title: updatedTask.title,
         estimated_minutes: updatedTask.estimatedMinutes,
-        executed_minutes: finalExecutedMinutes,
+        executed_minutes: updatedTask.executedMinutes,
         overdue_minutes: Math.max(
           0,
-          finalExecutedMinutes - updatedTask.estimatedMinutes,
+          updatedTask.executedMinutes - updatedTask.estimatedMinutes
         ),
-        status: "IN_PROGRESS",
+        status: remaining === 0 ? "DONE" : "IN_PROGRESS",
         started_at: null,
+        duration_seconds: updatedTask.durationSeconds,
+        remaining_seconds: remaining,
       });
+
+      // Cancela notificação ao pausar
+      await cancelTimerEndNotification(id);
     }
+  };
+
+  const handleSaveExecutionTime = async (addedMinutes: number) => {
+    if (!selectedTaskForLog) return;
+
+    const newExecutedMinutes = Math.max(
+      0,
+      selectedTaskForLog.executedMinutes + addedMinutes
+    );
+
+    const newRemainingSeconds = Math.max(
+      0,
+      selectedTaskForLog.durationSeconds - newExecutedMinutes * 60
+    );
+
+    await taskRepository.saveTask({
+      id: selectedTaskForLog.id,
+      date: selectedDate,
+      title: selectedTaskForLog.title,
+      estimated_minutes: selectedTaskForLog.estimatedMinutes,
+      executed_minutes: newExecutedMinutes,
+      overdue_minutes: Math.max(
+        0,
+        newExecutedMinutes - selectedTaskForLog.estimatedMinutes
+      ),
+      status: "IN_PROGRESS",
+      duration_seconds: selectedTaskForLog.durationSeconds,
+      remaining_seconds: newRemainingSeconds,
+    });
+
+    setTasks((prevTasks) =>
+      prevTasks.map((t) => {
+        if (t.id === selectedTaskForLog.id) {
+          return {
+            ...t,
+            executedMinutes: newExecutedMinutes,
+            executedSeconds: newExecutedMinutes * 60,
+            remainingSeconds: newRemainingSeconds,
+          };
+        }
+        return t;
+      })
+    );
+
+    // Se a tarefa ajustada estiver rodando, cancela e reagenda com o novo restante
+    if (selectedTaskForLog.isRunning) {
+      if (newRemainingSeconds > 0) {
+        await scheduleTimerEndNotification(
+          selectedTaskForLog.id,
+          selectedTaskForLog.title,
+          newRemainingSeconds
+        );
+      } else {
+        await cancelTimerEndNotification(selectedTaskForLog.id);
+      }
+    }
+
+    handleCloseExecutionModal();
   };
 
   // Controles de Modais
@@ -436,15 +564,9 @@ export function useDayTasks(selectedDate: string) {
     setSelectedTaskForLog(null);
   };
 
-  // Cálculos de Tempo
-  // Se não houver tarefas ou se firstTaskTime for null, o startTime será "--:--"
   const startTime = tasks.length > 0 ? (firstTaskTime ?? "--:--") : "--:--";
-
   const calculatedEndTime = useMemo(() => {
-    // Se não houver startTime válido ou não houver tarefas, retorna "--:--"
-    if (startTime === "--:--" || tasks.length === 0) {
-      return "--:--";
-    }
+    if (startTime === "--:--" || tasks.length === 0) return "--:--";
     return addMinutesToTime(startTime, totalEstimatedMinutes);
   }, [startTime, totalEstimatedMinutes, tasks.length]);
 
@@ -452,7 +574,6 @@ export function useDayTasks(selectedDate: string) {
     tasks,
     startTime,
     manualEndTime,
-    // endTime,
     calculatedEndTime,
     isEndTimePickerModalVisible,
     isTaskModalOpen,
@@ -468,6 +589,7 @@ export function useDayTasks(selectedDate: string) {
     handleAddTask,
     handleUpdateTask,
     handleTogglePlay,
+    handleStartTimer,
     isExecutionModalVisible,
     selectedTaskForLog,
     handleOpenExecutionModal,

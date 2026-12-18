@@ -1,5 +1,5 @@
 // src/database/taskRepository.ts
-import { getDatabase } from "./db";
+import * as SQLite from "expo-sqlite";
 
 export interface TaskEntity {
   id: string;
@@ -8,33 +8,63 @@ export interface TaskEntity {
   estimated_minutes: number;
   executed_minutes: number;
   overdue_minutes: number;
-  status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  status: "PENDING" | "IN_PROGRESS" | "DONE";
   started_at?: number | null;
+  duration_seconds?: number | null;
+  remaining_seconds?: number | null;
 }
 
-export const taskRepository = {
-  // Buscar todas as tarefas de uma data específica
-  async getTasksByDate(date: string): Promise<TaskEntity[]> {
-    const db = await getDatabase();
-    return await db.getAllAsync<TaskEntity>(
-      "SELECT * FROM tasks WHERE date = ? ORDER BY rowid ASC;",
-      [date],
+const db = SQLite.openDatabaseSync("tasks.db");
+
+let isInitialized = false;
+
+// Cria as tabelas e migra colunas com segurança
+const initDatabase = () => {
+  if (isInitialized) return;
+
+  db.execSync(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY NOT NULL,
+      date TEXT NOT NULL,
+      title TEXT NOT NULL,
+      estimated_minutes INTEGER DEFAULT 0,
+      executed_minutes INTEGER DEFAULT 0,
+      overdue_minutes INTEGER DEFAULT 0,
+      status TEXT DEFAULT 'PENDING',
+      started_at INTEGER,
+      duration_seconds INTEGER DEFAULT 0,
+      remaining_seconds INTEGER DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT
+    );
+  `);
+
+  // Migrações seguras para bancos já existentes
+  try {
+    db.execSync(`ALTER TABLE tasks ADD COLUMN duration_seconds INTEGER DEFAULT 0;`);
+  } catch {}
+  try {
+    db.execSync(`ALTER TABLE tasks ADD COLUMN remaining_seconds INTEGER DEFAULT 0;`);
+  } catch {}
+
+  isInitialized = true;
+};
+
+export const taskRepository = {
+  // Chame init() manualmente se quiser garantir antes de qualquer coisa
+  init: () => {
+    initDatabase();
   },
 
-  // Inserir ou atualizar uma tarefa
-  async saveTask(task: TaskEntity): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync(
-      `INSERT INTO tasks (id, date, title, estimated_minutes, executed_minutes, overdue_minutes, status, started_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         title = excluded.title,
-         estimated_minutes = excluded.estimated_minutes,
-         executed_minutes = excluded.executed_minutes,
-         overdue_minutes = excluded.overdue_minutes,
-         status = excluded.status,
-         started_at = excluded.started_at;`,
+  saveTask: async (task: TaskEntity) => {
+    initDatabase(); // Garante que a tabela existe antes de salvar
+    db.runSync(
+      `INSERT OR REPLACE INTO tasks (
+        id, date, title, estimated_minutes, executed_minutes, overdue_minutes,
+        status, started_at, duration_seconds, remaining_seconds
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         task.id,
         task.date,
@@ -44,33 +74,39 @@ export const taskRepository = {
         task.overdue_minutes,
         task.status,
         task.started_at ?? null,
-      ],
+        task.duration_seconds ?? 0,
+        task.remaining_seconds ?? 0,
+      ]
     );
   },
 
-  // Deletar uma tarefa por ID
-  async deleteTask(id: string): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync("DELETE FROM tasks WHERE id = ?;", [id]);
-  },
-
-  // Salvar uma configuração em chave/valor (ex: manualEndTime)
-  async saveSetting(key: string, value: string): Promise<void> {
-    const db = await getDatabase();
-    await db.runAsync(
-      `INSERT INTO settings (key, value) VALUES (?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value;`,
-      [key, value],
+  getTasksByDate: async (date: string): Promise<TaskEntity[]> => {
+    initDatabase(); // Garante que a tabela existe antes de consultar
+    return db.getAllSync<TaskEntity>(
+      `SELECT * FROM tasks WHERE date = ? ORDER BY rowid ASC`,
+      [date]
     );
   },
 
-  // Buscar uma configuração
-  async getSetting(key: string, defaultValue: string): Promise<string> {
-    const db = await getDatabase();
-    const result = await db.getFirstAsync<{ value: string }>(
-      "SELECT value FROM settings WHERE key = ?;",
-      [key],
+  deleteTask: async (id: string) => {
+    initDatabase();
+    db.runSync(`DELETE FROM tasks WHERE id = ?`, [id]);
+  },
+
+  saveSetting: async (key: string, value: string) => {
+    initDatabase();
+    db.runSync(
+      `INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`,
+      [key, value]
     );
-    return result?.value ?? defaultValue;
+  },
+
+  getSetting: async (key: string, defaultValue: string): Promise<string> => {
+    initDatabase();
+    const row = db.getFirstSync<{ value: string }>(
+      `SELECT value FROM settings WHERE key = ?`,
+      [key]
+    );
+    return row?.value ?? defaultValue;
   },
 };
