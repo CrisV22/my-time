@@ -26,7 +26,8 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       executed_seconds INTEGER NOT NULL DEFAULT 0,
       overdue_minutes INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'PENDING',
-      started_at INTEGER DEFAULT NULL
+      started_at INTEGER DEFAULT NULL,
+      alarm_triggered INTEGER NOT NULL DEFAULT 0
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -48,6 +49,15 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
   try {
     await db.execAsync(
       `ALTER TABLE tasks ADD COLUMN executed_seconds INTEGER NOT NULL DEFAULT 0;`,
+    );
+  } catch {
+    // Coluna já existe; ignora com segurança
+  }
+
+  // Garante compatibilidade com bancos já existentes para persistir se o alarme já disparou (0/1)
+  try {
+    await db.execAsync(
+      `ALTER TABLE tasks ADD COLUMN alarm_triggered INTEGER NOT NULL DEFAULT 0;`,
     );
   } catch {
     // Coluna já existe; ignora com segurança

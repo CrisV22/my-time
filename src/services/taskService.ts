@@ -9,8 +9,14 @@ import { TASK_STATUS, Task, TaskStatus } from "@/domain/task";
 // Mappers entre entidade do SQLite (`TaskEntity`) e modelo de domínio (`Task`).
 import { mapEntityToTask, mapTaskToEntity } from "@/domain/taskMapper";
 
-// Regra pura do domínio para sincronizar o tempo decorrido de uma tarefa ao carregar.
-import { syncTaskTimer } from "@/domain/taskTimer";
+// Regras puras do domínio para cálculo de estimativa e sincronização de cronômetro.
+import { getEstimatedSeconds, syncTaskTimer } from "@/domain/taskTimer";
+
+// Serviço responsável por agendar e cancelar notificações locais nativas.
+import {
+  alarmSchedulerService,
+  type AlarmSchedulerService,
+} from "@/services/alarmSchedulerService";
 
 /**
  * Contrato de persistência utilizado pelo serviço de tarefas.
@@ -54,6 +60,15 @@ export interface CreateDayTaskResult {
 }
 
 /**
+ * Resultado do registro manual de tempo, sinalizando ao controlador
+ * se a soma acabou de ultrapassar a estimativa e deve disparar o alarme.
+ */
+export interface ManualExecutionResult {
+  task: Task;
+  shouldTriggerAlarm: boolean;
+}
+
+/**
  * Formata um objeto `Date` no padrão "HH:mm" com zero à esquerda.
  */
 export function formatTimeHHMM(date: Date): string {
@@ -62,28 +77,38 @@ export function formatTimeHHMM(date: Date): string {
   return `${hours}:${minutes}`;
 }
 
-/**
- * Converte um modelo de domínio `Task` em entidade e persiste no repositório da data informada.
- */
+// Converte um modelo de domínio `Task` em entidade, persiste no repositório da data informada
+// e sincroniza o agendamento nativo quando a data e o status forem válidos.
 export async function persistDayTask(
   date: string,
   task: Task,
   status: TaskStatus,
   repository: TaskPersistencePort = taskRepository,
+  scheduler: AlarmSchedulerService = alarmSchedulerService,
+  syncNotification: boolean = false,
 ): Promise<void> {
   if (!date) return;
   const entity = mapTaskToEntity(task, date, status);
   await repository.saveTask(entity);
+
+  // Sincroniza o alarme nativo apenas quando explicitado (ex.: start/pause pelo controller),
+  // evitando chamadas redundantes dentro de fluxos que já gerenciam o scheduler.
+  if (syncNotification) {
+    await scheduler.syncTaskNotification(task);
+  }
 }
 
 /**
  * Carrega tarefas e configurações do dia no repositório e sincroniza tarefas
  * que já estavam em execução (`isRunning` + `startedAt`) até o instante `nowMs`.
+ * Também reconcilia o estado de `alarmTriggered` e o agendamento nativo caso
+ * a tarefa tenha excedido a estimativa enquanto o app estava em background.
  */
 export async function loadDaySession(
   date: string,
   nowMs: number = Date.now(),
   repository: TaskPersistencePort = taskRepository,
+  scheduler: AlarmSchedulerService = alarmSchedulerService,
 ): Promise<DaySessionData> {
   const loadedEntities = await repository.getTasksByDate(date);
   const savedEndTime = await repository.getSetting("manualEndTime", "22:00");
@@ -98,13 +123,33 @@ export async function loadDaySession(
       }
 
       const syncedTask = syncTaskTimer(mappedTask, nowMs);
+      const targetSeconds = getEstimatedSeconds(syncedTask);
+
+      // Se a tarefa já estourou a meta enquanto estava fora do app e ainda não havia
+      // sido marcada como disparada, marca `alarmTriggered: true` e limpa pendência nativa.
+      const exceededWhileAway =
+        targetSeconds > 0 &&
+        syncedTask.executedSeconds >= targetSeconds &&
+        !syncedTask.alarmTriggered;
+
+      const reconciledTask: Task = exceededWhileAway
+        ? { ...syncedTask, alarmTriggered: true }
+        : syncedTask;
+
       await persistDayTask(
         date,
-        syncedTask,
+        reconciledTask,
         TASK_STATUS.IN_PROGRESS,
         repository,
       );
-      return syncedTask;
+
+      if (exceededWhileAway) {
+        await scheduler.cancelTaskNotification(reconciledTask.id);
+      } else {
+        await scheduler.syncTaskNotification(reconciledTask, nowMs);
+      }
+
+      return reconciledTask;
     }),
   );
 
@@ -158,6 +203,7 @@ export async function createDayTask(
     await repository.saveSetting(`firstTaskTime_${date}`, firstTaskTime);
   }
 
+  // Toda tarefa nova inicia sem alarme disparado.
   const newTask: Task = {
     id: now.getTime().toString(),
     title,
@@ -167,6 +213,7 @@ export async function createDayTask(
     notes,
     isRunning: false,
     startedAt: null,
+    alarmTriggered: false,
   };
 
   await persistDayTask(date, newTask, TASK_STATUS.PENDING, repository);
@@ -179,19 +226,32 @@ export async function createDayTask(
 
 /**
  * Atualiza título, estimativa e notas de uma tarefa existente e persiste
- * preservando o status conforme `isRunning`.
+ * preservando o status conforme `isRunning`, rearmando `alarmTriggered` apenas
+ * quando a nova estimativa superar o tempo já executado e ressincronizando o agendamento nativo.
  */
 export async function updateDayTask(
   date: string,
   currentTask: Task,
   updates: Pick<Task, "title" | "estimatedMinutes" | "notes">,
   repository: TaskPersistencePort = taskRepository,
+  scheduler: AlarmSchedulerService = alarmSchedulerService,
 ): Promise<Task> {
-  const updatedTask: Task = {
+  const candidateTask: Task = {
     ...currentTask,
     title: updates.title,
     estimatedMinutes: updates.estimatedMinutes,
     notes: updates.notes,
+  };
+
+  // Rearma o alarme se o usuário estendeu a meta para além do tempo já executado.
+  const nextTargetSeconds = getEstimatedSeconds(candidateTask);
+  const wasRearmed =
+    currentTask.alarmTriggered &&
+    nextTargetSeconds > currentTask.executedSeconds;
+
+  const updatedTask: Task = {
+    ...candidateTask,
+    alarmTriggered: wasRearmed ? false : currentTask.alarmTriggered,
   };
 
   const status: TaskStatus = updatedTask.isRunning
@@ -199,19 +259,30 @@ export async function updateDayTask(
     : TASK_STATUS.PENDING;
 
   await persistDayTask(date, updatedTask, status, repository);
+
+  // Cancela qualquer notificação antiga caso o ciclo tenha sido rearmado
+  // e ressincroniza o horário previsto de disparo (se estiver rodando).
+  if (wasRearmed) {
+    await scheduler.cancelTaskNotification(updatedTask.id);
+  }
+  await scheduler.syncTaskNotification(updatedTask);
+
   return updatedTask;
 }
 
 /**
- * Remove uma tarefa pelo ID e, se não restar nenhuma tarefa no dia,
- * limpa a configuração `firstTaskTime_${date}`.
+ * Remove uma tarefa pelo ID, cancela eventual notificação pendente e,
+ * se não restar nenhuma tarefa no dia, limpa a configuração `firstTaskTime_${date}`.
  */
 export async function deleteDayTask(
   date: string,
   taskId: string,
   remainingTasksCount: number,
   repository: TaskPersistencePort = taskRepository,
+  scheduler: AlarmSchedulerService = alarmSchedulerService,
 ): Promise<{ shouldClearFirstTaskTime: boolean }> {
+  // Cancela o agendamento nativo antes de remover o registro para evitar alarme fantasma.
+  await scheduler.cancelTaskNotification(taskId);
   await repository.deleteTask(taskId);
 
   const shouldClearFirstTaskTime = remainingTasksCount === 0;
@@ -223,23 +294,51 @@ export async function deleteDayTask(
 }
 
 /**
- * Registra minutos manuais adicionais na tarefa, sincroniza `executedSeconds`
- * e persiste o novo estado no repositório.
+ * Registra minutos manuais adicionais na tarefa, sincroniza `executedSeconds`,
+ * detecta se o novo tempo ultrapassou a estimativa neste ciclo (evitando duplicidade),
+ * persiste no repositório e atualiza o agendamento nativo.
  */
 export async function addManualTaskExecutionTime(
   date: string,
   task: Task,
   addedMinutes: number,
   repository: TaskPersistencePort = taskRepository,
-): Promise<Task> {
+  scheduler: AlarmSchedulerService = alarmSchedulerService,
+): Promise<ManualExecutionResult> {
   const newExecutedMinutes = task.executedMinutes + addedMinutes;
+  const newExecutedSeconds = newExecutedMinutes * 60;
+  const targetSeconds = getEstimatedSeconds(task);
+
+  // Só sinaliza disparo quando há meta válida (> 0), atingiu/excedeu o limite
+  // e o alarme ainda não havia disparado neste ciclo.
+  const exceededNow =
+    targetSeconds > 0 &&
+    newExecutedSeconds >= targetSeconds &&
+    !task.alarmTriggered;
 
   const updatedTask: Task = {
     ...task,
     executedMinutes: newExecutedMinutes,
-    executedSeconds: newExecutedMinutes * 60,
+    executedSeconds: newExecutedSeconds,
+    alarmTriggered: exceededNow ? true : task.alarmTriggered,
   };
 
-  await persistDayTask(date, updatedTask, TASK_STATUS.IN_PROGRESS, repository);
-  return updatedTask;
+  // Preserva o status real caso a tarefa já estivesse em andamento.
+  const status: TaskStatus = updatedTask.isRunning
+    ? TASK_STATUS.IN_PROGRESS
+    : TASK_STATUS.PENDING;
+
+  await persistDayTask(date, updatedTask, status, repository);
+
+  // Se já estourou agora, cancela qualquer notificação futura; senão, recalcula o restante.
+  if (exceededNow) {
+    await scheduler.cancelTaskNotification(updatedTask.id);
+  } else {
+    await scheduler.syncTaskNotification(updatedTask);
+  }
+
+  return {
+    task: updatedTask,
+    shouldTriggerAlarm: exceededNow,
+  };
 }

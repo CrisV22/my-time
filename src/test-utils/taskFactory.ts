@@ -17,6 +17,7 @@ export function createTask(overrides: Partial<Task> = {}): Task {
     notes: "",
     isRunning: false,
     startedAt: null,
+    alarmTriggered: false,
     ...overrides,
   };
 }

@@ -1,5 +1,7 @@
 // src/utils/numberUtils.ts
 
+import { TaskEntity } from "@/database/taskRepository";
+
 /**
  * Garante que qualquer valor numérico vindo do banco (SQLite) ou da interface
  * vire um número inteiro maior ou igual a zero.
@@ -19,4 +21,17 @@ export function sanitizeNonNegativeInt(value: unknown): number {
 
   // Corta casas decimais para manter sempre um inteiro limpo.
   return Math.floor(numeric);
+}
+
+// Normaliza boolean/number/undefined para inteiro 0 ou 1 exigido pelo SQLite.
+export function normalizeAlarmTriggered(
+  value: TaskEntity["alarm_triggered"],
+): number {
+  if (typeof value === "boolean") {
+    return value ? 1 : 0;
+  }
+  if (typeof value === "number") {
+    return value === 1 ? 1 : 0;
+  }
+  return 0;
 }

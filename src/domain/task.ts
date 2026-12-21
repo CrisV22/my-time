@@ -16,4 +16,5 @@ export interface Task {
   notes?: string;
   isRunning: boolean;
   startedAt: number | null;
+  alarmTriggered: boolean;
 }

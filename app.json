@@ -35,17 +35,25 @@
         }
       ],
       [
+        "expo-notifications",
+        {
+          "sounds": ["./assets/sounds/alarm.mp3"]
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
             "enableMinifyInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": false
           }
         }
       ],
       "expo-image",
       "expo-web-browser",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-audio",
+      "./plugins/withKeepAlarmSound"
     ],
     "experiments": {
       "typedRoutes": true,

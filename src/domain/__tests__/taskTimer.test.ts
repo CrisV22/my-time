@@ -1,12 +1,14 @@
 // src/domain/__tests__/taskTimer.test.ts
 
 // Funções do Jest para estruturar suítes, casos de teste e asserções.
-import { describe, expect, it } from "@jest/globals";
+// import { describe, expect, it } from "@jest/globals";
 
-// Funções puras de regra de negócio do cronómetro.
+// Funções puras de regra de negócio do cronômetro e verificação de alarme.
 import {
+  getEstimatedSeconds,
   getTotalElapsedSeconds,
   pauseTaskTimer,
+  shouldTriggerTaskAlarm,
   startTaskTimer,
   syncTaskTimer,
   toggleTaskTimer,
@@ -95,7 +97,7 @@ describe("taskTimer (regras puras de domínio)", () => {
     });
 
     const started = startTaskTimer(initialTask, t0);
-    // Pausa após 25 segundos: não deve perder os 25s nem arredondar para 0 sem registo.
+    // Pausa após 25 segundos: não deve perder os 25s nem arredondar para 0 sem registro.
     const paused = pauseTaskTimer(started, t0 + 25_000);
 
     expect(paused).toMatchObject({
@@ -157,5 +159,85 @@ describe("taskTimer (regras puras de domínio)", () => {
       executedSeconds: 900,
       executedMinutes: 15,
     });
+  });
+
+  it("converte estimatedMinutes para segundos sanitizando valores negativos", () => {
+    expect(getEstimatedSeconds(createTask({ estimatedMinutes: 10 }))).toBe(600);
+    expect(getEstimatedSeconds(createTask({ estimatedMinutes: -5 }))).toBe(0);
+  });
+
+  it("dispara alarme apenas quando rodando, com estimativa > 0, ainda não disparado e >= meta", () => {
+    const now = 1_700_000_000_000;
+
+    // Parada não dispara.
+    expect(
+      shouldTriggerTaskAlarm(
+        createTask({
+          isRunning: false,
+          estimatedMinutes: 1,
+          executedSeconds: 60,
+          alarmTriggered: false,
+        }),
+        now,
+      ),
+    ).toBe(false);
+
+    // Sem estimativa não dispara.
+    expect(
+      shouldTriggerTaskAlarm(
+        createTask({
+          isRunning: true,
+          startedAt: now - 120_000,
+          estimatedMinutes: 0,
+          alarmTriggered: false,
+        }),
+        now,
+      ),
+    ).toBe(false);
+
+    // Já disparado não repete.
+    expect(
+      shouldTriggerTaskAlarm(
+        createTask({
+          isRunning: true,
+          startedAt: now - 120_000,
+          estimatedMinutes: 1,
+          alarmTriggered: true,
+        }),
+        now,
+      ),
+    ).toBe(false);
+
+    // Rodando e atingindo 60s dispara.
+    expect(
+      shouldTriggerTaskAlarm(
+        createTask({
+          isRunning: true,
+          startedAt: now - 60_000,
+          estimatedMinutes: 1,
+          alarmTriggered: false,
+        }),
+        now,
+      ),
+    ).toBe(true);
+  });
+
+  it("preserva alarmTriggered ao sincronizar, pausar e retomar", () => {
+    const t0 = 1_700_000_000_000;
+    const alarmTask = createTask({
+      isRunning: true,
+      startedAt: t0,
+      estimatedMinutes: 1,
+      alarmTriggered: true,
+    });
+
+    const synced = syncTaskTimer(alarmTask, t0 + 70_000);
+    expect(synced.alarmTriggered).toBe(true);
+
+    const paused = pauseTaskTimer(synced, t0 + 70_000);
+    expect(paused.alarmTriggered).toBe(true);
+
+    const restarted = startTaskTimer(paused, t0 + 80_000);
+    expect(restarted.alarmTriggered).toBe(true);
   });
 });

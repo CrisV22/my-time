@@ -29,8 +29,10 @@ src/ — Raiz do código-fonte da aplicação
 │   ├── taskMapper.ts — Converte entidades/registros entre o modelo de domínio e a persistência
 │   ├── taskTimer.ts — Regras e cálculos puros de tempo gasto, estado de execução e cronômetro
 │   └── timelineCalculator.ts — Cálculos puros de linha do tempo, precisão e horário de encerramento
-├── services/ — Camada de serviços: orquestração de casos de uso e ponte entre domínio e persistência
+├── services/ — Camada de serviços: orquestração de casos de uso e ponte entre domínio, persistência e SO
+│   ├── alarmSchedulerService.ts — Gerencia o canal Android (`task-alarms-v3`), som customizado (`TASK_ALARM_SOUND_NAME`) e o agendamento/sincronização de notificações (`syncTaskNotification`)
 │   ├── taskService.ts — Casos de uso da sessão do dia, CRUD/atualizações de tarefas e contrato TaskPersistencePort
+│   ├── alarmService.ts —
 │   └── __tests__/ — Suítes de teste da camada de serviços
 │       └── taskService.test.ts — Testes unitários/de caso de uso do taskService com repositório mockado
 ├── database/ — Camada de persistência: acesso concreto ao banco local (SQLite) e configurações
@@ -62,6 +64,14 @@ src/ — Raiz do código-fonte da aplicação
 └── constants/ — Constantes globais de design system e tema
     ├── colors.ts — Paleta de cores da aplicação
     └── theme.ts — Tokens de espaçamento, tipografia, raios e elevações
+├── plugins/ — Config plugins customizados do Expo executados no prebuild/EAS
+│   └── withKeepAlarmSound.js — Gera `android/app/src/main/res/raw/keep.xml` (`tools:keep="@raw/alarm"`) para proteger o som contra o resource shrinker do Android
+├── assets/ — Recursos estáticos empacotados no aplicativo
+│   └── sounds/
+│       └── alarm.mp3 — Áudio customizado do alarme referenciado no plugin `expo-notifications` (`app.json`)
+├── app.json — Registra `expo-notifications` (`sounds`), `expo-build-properties` (`enableShrinkResourcesInReleaseBuilds: false`) e `./
+plugins/withKeepAlarmSound`
+└── eas.json — Perfis de build (`preview` configurado para gerar APK interno)
 
 # Contexto do Projeto e Diretrizes de Trabalho
 

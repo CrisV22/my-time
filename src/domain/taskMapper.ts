@@ -11,6 +11,22 @@ import { Task, TaskStatus } from "@/domain/task";
 import { sanitizeNonNegativeInt } from "@/utils/numberUtils";
 
 /**
+ * Converte um valor vindo do banco (boolean, 0/1, string ou undefined/null) em boolean estrito.
+ */
+function parseAlarmTriggered(value: unknown): boolean {
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return value === 1;
+  }
+  if (typeof value === "string") {
+    return value === "1" || value.toLowerCase() === "true";
+  }
+  return false;
+}
+
+/**
  * Converte um registro vindo do banco de dados (TaskEntity) para o formato de tarefa
  * usado pela aplicação (Task).
  *
@@ -39,8 +55,9 @@ export function mapEntityToTask(entity: TaskEntity): Task {
   // Se vier `undefined`, padronizamos como `null` para deixar o estado explícito.
   const startedAt = entity.started_at ?? null;
 
-  // Retorna a tarefa no formato da aplicação.
-  // `isRunning` é `true` quando existe um `startedAt` definido (`!== null`).
+  // Hidrata `alarmTriggered` como boolean a partir da coluna binária (0/1) do SQLite.
+  const alarmTriggered = parseAlarmTriggered(entity.alarm_triggered);
+
   return {
     id: entity.id,
     title: entity.title,
@@ -50,6 +67,7 @@ export function mapEntityToTask(entity: TaskEntity): Task {
     notes: "",
     isRunning: startedAt !== null,
     startedAt,
+    alarmTriggered,
   };
 }
 
@@ -78,6 +96,9 @@ export function mapTaskToEntity(
   const executedSeconds = sanitizeNonNegativeInt(rawSeconds);
   const executedMinutes = Math.floor(executedSeconds / 60);
 
+  // Converte o boolean do domínio para 0/1 na fronteira de persistência do SQLite.
+  const alarmTriggeredValue: 0 | 1 = task.alarmTriggered ? 1 : 0;
+
   return {
     id: task.id,
     date,
@@ -91,5 +112,6 @@ export function mapTaskToEntity(
     status,
     // Garante `null` em vez de `undefined` ao enviar para o SQLite.
     started_at: task.startedAt ?? null,
+    alarm_triggered: alarmTriggeredValue,
   };
 }

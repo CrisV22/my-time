@@ -224,4 +224,49 @@ describe("useTaskTimer (contratos de orquestração)", () => {
       await unmount();
     });
   });
+
+  it("dispara onTaskAlarm apenas uma vez ao exceder a estimativa, mesmo após pausar e retomar", async () => {
+    jest.setSystemTime(new Date("2026-12-12T10:00:00.000Z"));
+    const onTaskAlarm = jest.fn<(task: Task) => void>();
+    const task = createTask({
+      id: "task-alarm",
+      estimatedMinutes: 1,
+      executedMinutes: 0,
+      executedSeconds: 0,
+      isRunning: false,
+      startedAt: null,
+      alarmTriggered: false,
+    });
+
+    const { getApi, unmount } = await renderTimerHook([task], {
+      onTaskAlarm,
+    });
+
+    await act(async () => {
+      getApi().startTimer("task-alarm");
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(61_000);
+    });
+    expect(onTaskAlarm).toHaveBeenCalledTimes(1);
+    expect(onTaskAlarm.mock.calls[0]?.[0]).toMatchObject({
+      id: "task-alarm",
+      alarmTriggered: true,
+    });
+
+    await act(async () => {
+      getApi().pauseTimer("task-alarm");
+    });
+    await act(async () => {
+      getApi().startTimer("task-alarm");
+      jest.advanceTimersByTime(10_000);
+    });
+
+    expect(onTaskAlarm).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await unmount();
+    });
+  });
 });

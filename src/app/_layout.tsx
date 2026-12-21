@@ -7,9 +7,13 @@ import { ActivityIndicator, View, useColorScheme } from "react-native";
 import { AnimatedSplashOverlay } from "@/components/animated-icon";
 import { configureCalendarLocale } from "@/config/calendarLocale";
 import { getDatabase } from "@/database/db";
+import { configureNotificationHandler } from "@/services/alarmSchedulerService";
 
 // Executa a tradução do calendário globalmente na inicialização
 configureCalendarLocale();
+
+// Regista o comportamento de notificações locais antes da montagem das rotas.
+configureNotificationHandler();
 
 SplashScreen.preventAutoHideAsync();
 

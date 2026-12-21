@@ -12,10 +12,11 @@ import { Task } from "@/domain/task";
 // Hook sob teste.
 import { useTaskTimer } from "@/hooks/useTaskTimer";
 
-// Callbacks opcionais para observar notificações de início e pausa nos testes.
-interface TimerHookCallbacks {
+// Callbacks opcionais para observar notificações de início, pausa e alarme nos testes.
+export interface TimerHookCallbacks {
   onTaskStart?: (task: Task) => void | Promise<void>;
   onTaskPause?: (task: Task) => void | Promise<void>;
+  onTaskAlarm?: (task: Task) => void | Promise<void>;
 }
 
 /**
@@ -39,6 +40,7 @@ export async function renderTimerHook(
         onUpdateTasks: setTasks,
         onTaskStart: callbacks.onTaskStart,
         onTaskPause: callbacks.onTaskPause,
+        onTaskAlarm: callbacks.onTaskAlarm,
       });
 
       latestApi = api;

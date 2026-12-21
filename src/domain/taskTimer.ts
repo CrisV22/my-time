@@ -109,3 +109,27 @@ export function pauseTaskTimer(task: Task, now: number): Task {
 export function toggleTaskTimer(task: Task, now: number): Task {
   return task.isRunning ? pauseTaskTimer(task, now) : startTaskTimer(task, now);
 }
+
+/**
+ * Converte a estimativa da tarefa de minutos para segundos,
+ * sanitizando para garantir um inteiro >= 0.
+ */
+export function getEstimatedSeconds(task: Task): number {
+  return sanitizeNonNegativeInt(task.estimatedMinutes) * 60;
+}
+
+/**
+ * Indica se o alarme da tarefa deve disparar no instante `now`.
+ * Só retorna `true` quando:
+ * - a tarefa está em execução (`isRunning`);
+ * - existe uma estimativa válida (> 0 segundos);
+ * - o alarme ainda não disparou neste ciclo (`!alarmTriggered`);
+ * - o tempo total decorrido atingiu ou ultrapassou a estimativa.
+ */
+export function shouldTriggerTaskAlarm(task: Task, now: number): boolean {
+  const targetSeconds = getEstimatedSeconds(task);
+  if (!task.isRunning || targetSeconds <= 0 || task.alarmTriggered) {
+    return false;
+  }
+  return getTotalElapsedSeconds(task, now) >= targetSeconds;
+}
