@@ -91,7 +91,7 @@ export default function HomeScreen() {
         {/* Rodapé Informativo */}
         <Text style={styles.footerText}>
           Toque em um dia para definir objetivos, tarefas e o horário de
-          encerar.
+          encerrar.
         </Text>
       </ScrollView>
     </SafeAreaView>
