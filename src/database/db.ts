@@ -23,6 +23,7 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
       title TEXT NOT NULL,
       estimated_minutes INTEGER NOT NULL,
       executed_minutes INTEGER NOT NULL DEFAULT 0,
+      executed_seconds INTEGER NOT NULL DEFAULT 0,
       overdue_minutes INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'PENDING',
       started_at INTEGER DEFAULT NULL
@@ -34,12 +35,21 @@ async function initDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
     );
   `);
 
-  // Adiciona a coluna started_at caso o banco já tenha sido criado em execuções anteriores sem ela
+  // Garante compatibilidade com bancos já existentes antes da coluna `started_at`
   try {
     await db.execAsync(
       `ALTER TABLE tasks ADD COLUMN started_at INTEGER DEFAULT NULL;`,
     );
   } catch {
-    // Se a coluna já existir no banco, o SQLite lança um erro que ignoramos com segurança aqui
+    // Coluna já existe; ignora com segurança
+  }
+
+  // Garante compatibilidade com bancos já existentes para não perder frações de minuto (< 60s)
+  try {
+    await db.execAsync(
+      `ALTER TABLE tasks ADD COLUMN executed_seconds INTEGER NOT NULL DEFAULT 0;`,
+    );
+  } catch {
+    // Coluna já existe; ignora com segurança
   }
 }

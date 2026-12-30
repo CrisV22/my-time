@@ -1,3 +1,4 @@
+// src/components/TaskModal/TaskModal.styles.ts
 import { COLORS } from "@/constants/colors";
 import { StyleSheet } from "react-native";
 
@@ -7,6 +8,13 @@ export const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.35)",
     justifyContent: "flex-end",
   },
+  backdrop: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   bottomSheet: {
     backgroundColor: COLORS.cardBg,
     borderTopLeftRadius: 24,
@@ -14,6 +22,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 32,
+    zIndex: 1,
   },
   handleBar: {
     width: 40,
@@ -50,7 +59,7 @@ export const styles = StyleSheet.create({
     marginTop: 12,
   },
   input: {
-    backgroundColor: "#F8FAFC",
+    backgroundColor: COLORS.secondWhite,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 14,
@@ -59,41 +68,15 @@ export const styles = StyleSheet.create({
     fontSize: 14,
     color: COLORS.textDark,
   },
-  stepperContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  stepButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: "#F1F5F9",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  timeDisplay: {
-    flex: 1,
-    height: 48,
-    backgroundColor: "#F8FAFC",
+  pickerWrapper: {
+    backgroundColor: COLORS.secondWhite,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 14,
-    flexDirection: "row",
-    justifyContent: "center",
+    paddingVertical: 8,
+    minHeight: 150,
     alignItems: "center",
-  },
-  timeInputText: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: COLORS.textDark,
-    textAlign: "right",
-    paddingRight: 4,
-  },
-  minLabel: {
-    fontSize: 14,
-    color: COLORS.textMuted,
-    marginTop: 2,
+    justifyContent: "center",
   },
   presetRow: {
     flexDirection: "row",
@@ -104,7 +87,7 @@ export const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: COLORS.secondWhite,
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: "center",
