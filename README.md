@@ -1,22 +1,9 @@
-## Get started
+## Apresentação
 
-1. Install dependencies
+Seja bem-vindo
+O MyTime app foi desenvolvido para te ajudar a organizar o seu dia-a-dia e ter mais tempo de fazer o que te faz feliz.
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-## Architechture
-
-# Arquitetura do Sistema de Rastreamento de Tarefas
-
-A arquitetura do projeto é organizada em camadas bem definidas para evitar acoplamento excessivo e concentrar cada responsabilidade no seu devido lugar. Em vez de manter regras de negócio, cálculos temporais, acesso a banco de dados e controle de interface misturados em um único hook ou componente, o sistema separa **domínio**, **serviços/casos de uso**, **persistência**, **hooks de estado/coordenação** e **testes**.
+## Arquitetura
 
 ---
 
@@ -62,32 +49,4 @@ src/ — Raiz do código-fonte da aplicação
 └── constants/ — Constantes globais de design system e tema
     ├── colors.ts — Paleta de cores da aplicação
     └── theme.ts — Tokens de espaçamento, tipografia, raios e elevações
-
-# Contexto do Projeto e Diretrizes de Trabalho
-
-## 1. Objetivo Atual
-
-Estamos refatorando um hook de gerenciamento de tarefas diárias (`useDayTasks.ts`) e sua lógica de cronômetro para uma abordagem de **Clean Architecture** pragmática (separando conversão de dados, regras puras de domínio, hooks de estado/efeitos e persistência em SQLite), mantendo comportamento acumulativo de tempo (ex.: iniciar -> 5 min -> pausar = 5 min; iniciar novamente -> 10 min -> pausar = 15 min acumulados).
-
-## 2. Regras Obrigatórias para Respostas e Código
-
-- **Comentários em todo código gerado:** todo código que você gerar (arquivos, funções, testes, refatorações) deve conter comentários claros explicando o que está acontecendo e o porquê das decisões.
-- **Respostas diretas e sem rodeios:** vá direto ao ponto, aponte inconsistências ou gargalos de arquitetura com clareza, e evite abstrações ou complexidade desnecessária.
-- **Testabilidade:** sempre que criarmos ou alterarmos lógica pura ou utilitários, considere os testes unitários correspondentes (`__tests__/*.test.ts`) rodando com Jest (`npm test`).
-
-## 3. Estado Atual da Arquitetura e Arquivos
-
-- **`src/utils/numberUtils.ts`**: centraliza `sanitizeNonNegativeInt(value)`, garantindo inteiros >= 0 a partir de entradas externas/SQLite (`null`, `undefined`, `NaN`, `Infinity`, negativos, decimais). Coberto por testes em `src/utils/__tests__/numberUtils.test.ts`.
-- **`src/domain/taskMapper.ts`**: faz apenas conversão/normalização de campos entre `TaskEntity` (SQLite) e `Task` (aplicação) via `mapEntityToTask` e `mapTaskToEntity`, **sem** calcular tempo decorrido de cronômetro. Coberto por testes em `src/domain/__tests__/taskMapper.test.ts`.
-- **`src/domain/taskTimer.ts`**: contém funções puras e determinísticas de cronômetro recebendo `now` explicitamente (`getTotalElapsedSeconds`, `syncTaskTimer`, `startTaskTimer`, `pauseTaskTimer`, `toggleTaskTimer`). O fluxo acumulativo (5 min + 10 min = 15 min) já foi implementado e validado em `src/domain/__tests__/taskTimer.test.ts`.
-- **Ambiente de testes**: `jest.config.js` configurado com `jest-expo`, mapeamento `@/` para `src/` e `testMatch` para `**/__tests__/**/*.test.[jt]s?(x)`. Todos os testes atuais estão passando.
-- **`src/hooks/useDayTasks.ts`**: atualmente concentra carregamento inicial do SQLite, cronômetro, cálculos da linha do tempo, ações/persistência e estados de modais. Iniciamos a integração com `useTaskTimer` e callbacks de persistência (`onTaskStart` / `onTaskPause`), buscando deixar o hook mais enxuto e coeso.
-
-## 4. Como Continuar
-
-Quando eu colar algum arquivo ou pedir o próximo passo:
-
-1. Analise o código com foco em responsabilidades, bugs potenciais e aderência ao fluxo acumulativo.
-2. Entregue o código atualizado **sempre com comentários explicativos**.
-3. Aponte ajustes necessários nos testes unitários sempre que uma assinatura ou regra mudar.
 ```
