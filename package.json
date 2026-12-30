@@ -51,5 +51,8 @@
     "lint": "expo lint",
     "test": "jest"
   },
+  "overrides": {
+    "glob": "^13.0.0"
+  },
   "private": true
 }
