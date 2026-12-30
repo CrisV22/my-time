@@ -3,6 +3,14 @@
 Seja bem-vindo
 O MyTime app foi desenvolvido para te ajudar a organizar o seu dia-a-dia e ter mais tempo de fazer o que te faz feliz.
 
+## Como rodar o projeto
+
+Baixar dependências do projeto: ```npm install```
+Inicializar aplicação: ```npm start``` ou ```npx expo start```
+    - Web: http://localhost:8081
+    - Mobile: Baixar aplicativo do Expo Go e escanear o QRCode que vai apareceu no terminal.
+Testes unitários e integrados: ```npm test```
+
 ## Arquitetura
 
 ---
